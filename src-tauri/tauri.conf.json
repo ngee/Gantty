@@ -18,16 +18,7 @@
         "resizable": true,
         "fullscreen": false,
         "minWidth": 1020,
-        "minHeight": 420,
-        "transparent": true,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
-        "windowEffects": {
-          "effects": [
-            "sidebar"
-          ],
-          "state": "followsWindowActiveState"
-        }
+        "minHeight": 420
       }
     ],
     "security": {

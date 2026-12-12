@@ -8,6 +8,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
+    "dev:mac": "tauri dev --config osx/tauri.conf.json",
+    "dev:win": "tauri dev --config win/tauri.conf.json",
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {

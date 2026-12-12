@@ -1,0 +1,18 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "Gantty",
+        "width": 1280,
+        "height": 820,
+        "resizable": true,
+        "fullscreen": false,
+        "minWidth": 1020,
+        "minHeight": 420
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["nsis"]
+  }
+}

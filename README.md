@@ -37,7 +37,7 @@ Requirements: Node.js 22+, Rust (via rustup), and on macOS the Xcode command lin
 ```bash
 npm install
 npm run tauri -- dev                      # run in development
-npm run tauri -- build --bundles app      # build the app (macOS)
+sh osx/build.sh                           # build the Mac app (see osx/README.md; Windows: win/README.md)
 npm test                                  # unit tests
 ```
 

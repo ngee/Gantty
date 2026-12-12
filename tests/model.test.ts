@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setPngDpi, crc32 } from "../src/exporter.ts";
+import { platformOf } from "../src/platform.ts";
 import { planSlides } from "../src/slides.ts";
 import { layout } from "../src/layout.ts";
 import { toDay, fromDay, monthEndDay, monthsOf, stack, parseProject, sampleProject, rangeDays, mix, textOn, blankProject, createProject, followersOf, moveCard, moveLane, sortCards, duplicateCard, isoWeek, weekday, formatEu, parseEu, formatMonthEu, parseMonthEu } from "../src/model.ts";
@@ -214,4 +215,10 @@ test("PNG resolution chunk is valid and sits right after the header", () => {
   assert.deepEqual([...out.subarray(0, 33)], [...png.subarray(0, 33)]);
   assert.deepEqual([...out.subarray(54)], [...png.subarray(33)]);
   assert.equal(setPngDpi(new Uint8Array([1, 2, 3]), 96).length, 3);   // not a PNG: untouched
+});
+
+test("platform detection from the user agent", () => {
+  assert.equal(platformOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15"), "mac");
+  assert.equal(platformOf("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Edg/120.0"), "win");
+  assert.equal(platformOf("Mozilla/5.0 (X11; Linux x86_64)"), "other");
 });
