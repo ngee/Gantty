@@ -18,6 +18,9 @@ type Props = {
 };
 
 const FONT = '"SF Pro Display", -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif';
+/** The bar fades from this share of its colour at the left end to 100% at the right end. */
+const FADE_START = 0.3;
+const gradId = (hex: string) => `bar-${hex.replace("#", "")}`;
 const INK = "#26262b", LINE = "#dcdce2";
 
 /** Keeps the font size and cuts a too-long label with "..". Width is estimated per character. */
@@ -44,6 +47,14 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
     <svg ref={svgRef} width={L.W} height={L.H} xmlns="http://www.w3.org/2000/svg" style={{ display: "block", userSelect: "none", background: "transparent" }}
       onPointerDown={(e) => { if (e.target === e.currentTarget) onBlank(); }}>
       <rect width={L.W} height={L.H} fill="transparent" onPointerDown={onBlank} />
+      <defs>
+        {[...new Set(p.lanes.flatMap((l) => l.cards.map((c) => c.color ?? l.color)))].map((hex) => (
+          <linearGradient key={hex} id={gradId(hex)} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor={mix(hex, "#ffffff", 1 - FADE_START)} />
+            <stop offset="1" stopColor={hex} />
+          </linearGradient>
+        ))}
+      </defs>
 
       {/* header: months, optional weeks and days */}
       {names && <>
@@ -177,8 +188,12 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
               {lane.cards.length > 0 && (() => {
                 const x1 = L.x(Math.min(...starts)), x2 = L.x(Math.max(...ends) + 1), bw = Math.max(x2 - x1, 6);
                 const label = `${lane.icon} ${lane.name} · ${lane.cards.length}`.trim();
+                const totalDays = lane.cards.reduce((a, c) => a + (toDay(c.end) - toDay(c.start) + 1), 0);
+                const done = lane.cards.reduce((a, c) => a + (toDay(c.end) - toDay(c.start) + 1) * Math.min(100, c.progress ?? 0) / 100, 0);
+                const pct = totalDays ? done / totalDays : 0;
                 return (<>
                   <rect x={x1} y={box.top + 12} width={bw} height={14} rx={7} fill={lane.color} fillOpacity={names ? 0.3 : 0.9} stroke={lane.color} strokeWidth={1.2} />
+                  {pct > 0 && names && <><clipPath id={`s${lane.id}`}><rect x={x1} y={box.top + 12} width={bw} height={14} rx={7} /></clipPath><rect x={x1} y={box.top + 12} width={bw * pct} height={14} fill={lane.color} clipPath={`url(#s${lane.id})`} /></>}
                   {!names && text(Math.max(x1, LEFT) + 10, box.top + 23, label, 11, { fill: tc, fontWeight: 700 })}
                 </>);
               })()}
@@ -203,9 +218,19 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
                   </g>}
                   {/* the bar */}
                   <g style={{ cursor: "grab" }} onPointerDown={(e) => onDown("card", c.id, "move", e)} onDoubleClick={(e) => { e.stopPropagation(); onDouble("card", c.id); }}>
-                    <title>{`${label}\n${c.start} → ${c.end}`}</title>
-                    <rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} fill={base} stroke={sel("card", c.id) ? "#1b1b2f" : "rgba(255,255,255,0.9)"} strokeWidth={sel("card", c.id) ? 2.5 : 1} />
-                    {(() => { const t = fit(label, w - 20, 12); return t ? text(x1 + 11, y + h / 2 + 4, t, 12, { fill: textOn(base), fontWeight: 600, pointerEvents: "none" }) : null; })()}
+                    <title>{`${label}\n${c.start} → ${c.end}${c.progress ? `\n${c.progress}% done` : ""}`}</title>
+                    {(() => {
+                      const prog = Math.min(100, Math.max(0, c.progress ?? 0));
+                      const outline = sel("card", c.id) ? "#1b1b2f" : base, ow = sel("card", c.id) ? 2.5 : 1.2;
+                      if (prog <= 0) return <rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} fill={`url(#${gradId(base)})`} stroke={outline} strokeWidth={ow} />;
+                      return (<>
+                        <clipPath id={`p${c.id}`}><rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} /></clipPath>
+                        <rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} fill={mix(base, "#ffffff", 1 - FADE_START)} />
+                        <rect x={x1 + 1} y={y} width={(w * prog) / 100} height={h} fill={base} clipPath={`url(#p${c.id})`} />
+                        <rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} fill="none" stroke={outline} strokeWidth={ow} />
+                      </>);
+                    })()}
+                    {(() => { const t = fit(label, w - 20, 12); return t ? text(x1 + 11, y + h / 2 + 4, t, 12, { fill: textOn(base), fontWeight: 600, pointerEvents: "none", ...(textOn(base) === "#ffffff" ? { stroke: base, strokeWidth: 3, strokeOpacity: 0.45, paintOrder: "stroke", strokeLinejoin: "round" } : {}) }) : null; })()}
                     <rect x={x1 + 1} y={y} width={6} height={h} fill="transparent" style={{ cursor: "ew-resize" }} onPointerDown={(e) => { e.stopPropagation(); onDown("card", c.id, "start", e); }} />
                     <rect x={x1 + 1 + w - 6} y={y} width={6} height={h} fill="transparent" style={{ cursor: "ew-resize" }} onPointerDown={(e) => { e.stopPropagation(); onDown("card", c.id, "end", e); }} />
                   </g>

@@ -60,7 +60,7 @@ export function EditDialog(p: {
   const card = kind === "card" ? project.lanes.flatMap((l) => l.cards).find((c) => c.id === id) : undefined;
   const ms = kind === "milestone" ? project.milestones.find((m) => m.id === id) : undefined;
   const item: any = lane ?? card ?? ms;
-  const [v, setV] = useState<Patch>(() => ({ ...item }));
+  const [v, setV] = useState<Patch>(() => ({ ...item, progress: item?.progress !== undefined ? String(item.progress) : undefined }));
   if (!item) return null;
   const set = (k: string, val: string | undefined) => setV((o) => ({ ...o, [k]: val }));
   const bad = kind === "card" && (!v.start || !v.end || toDay(v.end) < toDay(v.start));
@@ -75,7 +75,7 @@ export function EditDialog(p: {
       {kind === "card" && (<>
         {field("Title", "title", "text", 120)}
         <div className="two">{field("Start", "start", "date")}{field("End", "end", "date")}</div>
-        {field("Icon (optional emoji)", "icon", "text", 4)}
+        <div className="two">{field("Icon (optional emoji)", "icon", "text", 4)}<label>Progress (%)<input type="number" min={0} max={100} step={5} value={v.progress ?? ""} placeholder="0" onChange={(e) => set("progress", e.target.value)} /></label></div>
         <div className="lbl">Colour</div><Swatches value={v.color} allowNone onChange={(c) => set("color", c)} />
       </>)}
       {kind === "milestone" && (<>

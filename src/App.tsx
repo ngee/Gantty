@@ -159,7 +159,7 @@ export default function App() {
   };
   const patchProject = (fn: (q: Project) => Project) => commit(fn(pRef.current));
   const saveItem = (kind: Kind, id: string, v: Patch) => patchProject((q) => {
-    if (kind === "card") return { ...q, lanes: q.lanes.map((l) => ({ ...l, cards: l.cards.map((c) => c.id === id ? { id, title: v.title ?? "", start: v.start!, end: v.end!, ...(v.icon ? { icon: v.icon } : {}), ...(v.color ? { color: v.color } : {}) } : c) })) };
+    if (kind === "card") return { ...q, lanes: q.lanes.map((l) => ({ ...l, cards: l.cards.map((c) => c.id === id ? { id, title: v.title ?? "", start: v.start!, end: v.end!, ...(v.icon ? { icon: v.icon } : {}), ...(v.color ? { color: v.color } : {}), ...(Math.round(Number(v.progress)) > 0 ? { progress: Math.min(100, Math.round(Number(v.progress))) } : {}) } : c) })) };
     if (kind === "milestone") return { ...q, milestones: q.milestones.map((m) => (m.id === id ? { ...m, label: v.label ?? "", date: v.date!, icon: v.icon ?? "🚀" } : m)) };
     return { ...q, lanes: q.lanes.map((l) => (l.id === id ? { ...l, name: v.name || "Lane", icon: v.icon ?? "", color: v.color ?? l.color } : l)) };
   });

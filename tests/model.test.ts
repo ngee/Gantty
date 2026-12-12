@@ -111,3 +111,14 @@ test("collapsed sections survive a save and load", () => {
   assert.equal(q.lanes[0].collapsed, true);
   assert.equal(q.lanes[1].collapsed, undefined);
 });
+
+test("task progress is kept, clamped and optional", () => {
+  const p = sampleProject(2026);
+  p.lanes[0].cards[0].progress = 60;
+  p.lanes[0].cards[1].progress = 250;
+  delete p.lanes[0].cards[2].progress;
+  const q = parseProject(JSON.stringify(p));
+  assert.equal(q.lanes[0].cards[0].progress, 60);
+  assert.equal(q.lanes[0].cards[1].progress, 100);
+  assert.equal(q.lanes[0].cards[2].progress, undefined);
+});

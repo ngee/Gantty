@@ -7,6 +7,7 @@ A small, fully **offline** desktop app for building **Gantt-style roadmaps**: la
 ## Features
 
 - **Sections with tasks**: a classic task list. Each section (lane) has a header with a task count and a summary bar, and one row per task with the task name in white inside its bar. Collapse a section with its arrow; add tasks with the `+` button, the *+ Add task* row, or a double-click on a row.
+- **Progress**: give a task a percentage in its edit dialog. The bar is solid up to that point and pale after it; a section's summary bar shows the average. Bars without progress fade from a light tint to the full color.
 - **Mouse editing**: drag a bar to move it (drop it on another section to move the task), drag its ends to resize it, double-click to edit. Colors and optional emoji icons.
 - **Name column**: the left column lists the sections and tasks. Hide or show it with the panel icon on the board, the *Board* menu, or `⇧⌘B`; the chart then uses the full width.
 - **Milestones** with an icon and a dashed line down through all lanes.

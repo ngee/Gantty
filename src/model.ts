@@ -1,5 +1,5 @@
 // Data model and date helpers. Dates are ISO strings (YYYY-MM-DD); all maths uses whole UTC days.
-export type Card = { id: string; title: string; start: string; end: string; icon?: string; color?: string };
+export type Card = { id: string; title: string; start: string; end: string; icon?: string; color?: string; progress?: number };
 export type Lane = { id: string; name: string; icon: string; color: string; cards: Card[]; collapsed?: boolean };
 export type Milestone = { id: string; label: string; date: string; icon: string };
 export type Project = {
@@ -106,7 +106,8 @@ export function parseProject(text: string): Project {
     for (const c of (Array.isArray(l?.cards) ? l.cards : []).slice(0, 2000)) {
       const d = span(c?.start, c?.end);
       if (d) lane.cards.push({ id: str(c.id, 24, uid()), title: str(c.title, 120), start: d[0], end: d[1],
-        ...(c.icon ? { icon: str(c.icon, 8) } : {}), ...(HEX.test(c.color ?? "") ? { color: c.color } : {}) });
+        ...(c.icon ? { icon: str(c.icon, 8) } : {}), ...(HEX.test(c.color ?? "") ? { color: c.color } : {}),
+        ...(Number(c.progress) > 0 ? { progress: Math.min(100, Math.round(Number(c.progress))) } : {}) });
     }
     p.lanes.push(lane);
   }
@@ -119,7 +120,7 @@ export function sampleProject(year = new Date().getFullYear()): Project {
   const card = (title: string, s: string, e: string, icon?: string, color?: string): Card =>
     ({ id: uid(), title, start: s, end: e, ...(icon ? { icon } : {}), ...(color ? { color } : {}) });
   const [BLUE, GREEN, ORANGE, VIOLET, PINK, TEAL] = PALETTE;
-  return {
+  const proj: Project = {
     version: 1, name: "Website Relaunch", rangeStart: `${year}-01`, rangeEnd: `${year}-12`,
     milestones: [
       { id: uid(), label: "Kick-off", date: d(1, 12), icon: "🏁" },
@@ -151,6 +152,14 @@ export function sampleProject(year = new Date().getFullYear()): Project {
         card("Analytics review", d(10, 12), d(11, 20), undefined, TEAL) ] },
     ],
   };
+  // demo progress: finished tasks are 100%, running ones partly done, future ones untouched
+  const today = toDay(todayIso());
+  for (const l of proj.lanes) for (const c of l.cards) {
+    const s0 = toDay(c.start), e0 = toDay(c.end);
+    if (e0 < today) c.progress = 100;
+    else if (s0 <= today) c.progress = Math.max(5, Math.round(((today - s0 + 1) / (e0 - s0 + 1)) * 100 / 5) * 5);
+  }
+  return proj;
 }
 
 /** An empty board: the three starter lanes, no cards or milestones. */
