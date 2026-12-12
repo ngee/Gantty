@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Board, { type Kind, type Mode, type Selection } from "./Board";
+import Board, { type Kind, type LinkLine, type Mode, type Selection } from "./Board";
 import { EditDialog, ProjectDialog, ConfirmDialog, NewProjectDialog, type Patch } from "./Dialogs";
 import SlideDialog from "./SlideDialog";
 import { layout, leftOf, HEAD_ROW, ROW_H, type View } from "./layout";
@@ -67,6 +67,7 @@ export default function App() {
   const [avail, setAvail] = useState(1000);
   const [ready, setReady] = useState(false);
   const [showSlides, setShowSlides] = useState(false);
+  const [linkLine, setLinkLine] = useState<LinkLine | null>(null);
   const toolbarRef = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -222,8 +223,27 @@ export default function App() {
     if (kind === "card" && !card) return;
     if (kind === "milestone" && !ms) return;
     const startX = e.clientX, startY = e.clientY; let last: Preview | null = null;
+    let linkTarget: string | null = null;
+    const taskAt = (cx: number, cy: number) => {                // the task whose bar is under this point (in board coordinates)
+      for (let i = 0; i < bl.lanes.length; i++) {
+        const box = bl.lanes[i]; if (box.collapsed || cy < box.top + HEAD_ROW || cy >= box.top + box.height) continue;
+        const c = base.lanes[i].cards[Math.floor((cy - box.top - HEAD_ROW) / ROW_H)];
+        if (c && cx >= bl.x(toDay(c.start)) - 4 && cx <= bl.x(toDay(c.end) + 1) + 4) return c;
+      }
+      return null;
+    };
     const move = (ev: PointerEvent) => {
       const y = ev.clientY - svgTop();
+      if (card && mode === "link") {                              // drag a link from this task's end onto another task
+        const r = svgRef.current!.getBoundingClientRect(), cx = ev.clientX - r.left;
+        const hit = taskAt(cx, y);
+        const fromIdx = base.lanes.findIndex((l) => l.cards.some((c) => c.id === id));
+        const row = bl.lanes[fromIdx].rows.get(id) ?? 0;
+        const sx = bl.x(toDay(card.end) + 1) - 2, sy = bl.lanes[fromIdx].top + HEAD_ROW + row * ROW_H + ROW_H / 2;
+        linkTarget = hit && hit.id !== id ? hit.id : null;
+        setLinkLine({ x1: sx, y1: sy, x2: cx, y2: y, targetId: linkTarget });
+        return;
+      }
       if (kind === "lane") {                                     // drag a section up or down
         if (Math.abs(ev.clientY - startY) < 4 && !last) return;
         const k = bl.lanes.filter((b) => b.top + b.height / 2 < y).length;
@@ -258,6 +278,19 @@ export default function App() {
     const up = () => {
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
       setPreview(null);
+      if (mode === "link" && card) {
+        setLinkLine(null);
+        const target = linkTarget ? base.lanes.flatMap((l) => l.cards).find((c) => c.id === linkTarget) : undefined;
+        if (!target) return;
+        if (followersOf(base, target.id).includes(card.id)) { note("That would make a loop, so the link was not made."); return; }
+        const remove = target.after === card.id;                // dropping on an already linked task removes the link
+        commit({ ...base, lanes: base.lanes.map((l) => ({ ...l, cards: l.cards.map((c) => {
+          if (c.id !== target.id) return c;
+          const n = { ...c }; if (remove) delete n.after; else n.after = card.id; return n;
+        }) })) });
+        note(remove ? `Removed the link to ${target.title}` : `${target.title} now starts after ${card.title}`, true);
+        return;
+      }
       if (last) {
         const next = applyPreview(base, last);
         if (JSON.stringify(next) !== JSON.stringify(base)) {
@@ -353,7 +386,7 @@ export default function App() {
 
       <div className="board" ref={scroller} onPointerDown={(e) => e.target === e.currentTarget && setSelected(null)}>
         <Board p={eff} L={L} selected={selected} svgRef={svgRef} onDown={onDown} onBlank={() => setSelected(null)}
-          onDouble={(kind, id) => setEditing({ kind, id })} onAdd={onAdd} view={view} onView={setView} onToggle={toggleLane} onAddTask={addTask} />
+          onDouble={(kind, id) => setEditing({ kind, id })} onAdd={onAdd} view={view} onView={setView} onToggle={toggleLane} onAddTask={addTask} linkLine={linkLine} />
       </div>
 
       {status && <div className="toast">{status}{undoable && <button className="toastbtn" onClick={() => { undo(); setStatus(""); }}>Undo</button>}</div>}

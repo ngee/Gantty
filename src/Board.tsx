@@ -4,7 +4,8 @@ import { Project, monthsOf, toDay, todayIso, mix, textOn, weekday, isoWeek } fro
 import { Layout, View, MONTH_H, MIL, HEAD_ROW, ROW_H, ADD_H, MAX_DAYS_VIEW } from "./layout";
 
 export type Kind = "card" | "milestone" | "lane";
-export type Mode = "move" | "start" | "end" | "reorder" | "progress";
+export type Mode = "move" | "start" | "end" | "reorder" | "progress" | "link";
+export type LinkLine = { x1: number; y1: number; x2: number; y2: number; targetId: string | null };
 export type Selection = { kind: Kind; id: string } | null;
 
 type Props = {
@@ -15,6 +16,7 @@ type Props = {
   onBlank: () => void;
   view: View; onView: (v: Partial<View>) => void;
   onToggle: (laneId: string) => void; onAddTask: (laneId: string) => void;
+  linkLine?: LinkLine | null;
   compact?: boolean; pageLabel?: string;   // slides: no interface buttons, optional "2 / 3" marker
 };
 
@@ -49,7 +51,7 @@ function fit(label: string, avail: number, size = 13): string {
   return n < 1 ? "" : label.slice(0, n).trimEnd() + "..";
 }
 
-export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd, onBlank, view, onView, onToggle, onAddTask, compact = false, pageLabel = "" }: Props) {
+export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd, onBlank, view, onView, onToggle, onAddTask, compact = false, pageLabel = "", linkLine = null }: Props) {
   const LEFT = L.left, names = view.names;
   const [tip, setTip] = useState<{ x: number; y: number; w: number; h: number; label: string; color: string; ink: string } | null>(null);
   const months = monthsOf(p);
@@ -269,6 +271,16 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
                     })()}
                     <rect x={x1 + 1} y={y} width={6} height={h} fill="transparent" style={{ cursor: "ew-resize" }} onPointerDown={(e) => { e.stopPropagation(); onDown("card", c.id, "start", e); }} />
                     <rect x={x1 + 1 + w - 6} y={y} width={6} height={h} fill="transparent" style={{ cursor: "ew-resize" }} onPointerDown={(e) => { e.stopPropagation(); onDown("card", c.id, "end", e); }} />
+                    {sel("card", c.id) && !compact && (() => {
+                      const k = slant(w, h), hx = x1 + 1 + w - k / 2 + 1, hy = y + h / 2;
+                      return (
+                        <g data-noexport="1" style={{ cursor: "crosshair" }} onPointerDown={(e) => { e.stopPropagation(); setTip(null); onDown("card", c.id, "link", e); }}>
+                          <title>Drag onto another task to link it (this task comes first)</title>
+                          <circle cx={hx} cy={hy} r={7} fill="#ffffff" stroke="#1b1b2f" strokeWidth={1.6} />
+                          <circle cx={hx} cy={hy} r={2.5} fill="#1b1b2f" />
+                        </g>
+                      );
+                    })()}
                   </g>
                 </g>
               );
@@ -294,6 +306,25 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
             <rect x={x + 1} y={y + 2} width={tw} height={th} rx={th / 2} fill="rgba(0,0,0,0.18)" />
             <rect x={x} y={y} width={tw} height={th} rx={th / 2} fill={tip.color} stroke="rgba(255,255,255,0.95)" strokeWidth={1.5} />
             {text(x + tw / 2, y + 17, tip.label, 12, { textAnchor: "middle", fontWeight: 600, fill: tip.ink })}
+          </g>
+        );
+      })()}
+
+      {/* while dragging a link: a dashed line from the handle and a frame around the task under the cursor */}
+      {linkLine && (() => {
+        let target: { x: number; y: number; w: number; h: number } | null = null;
+        p.lanes.forEach((lane, i) => {
+          const box = L.lanes[i]; if (box.collapsed) return;
+          const c = lane.cards.find((cc) => cc.id === linkLine.targetId); if (!c) return;
+          const x1 = L.x(toDay(c.start)), x2 = L.x(toDay(c.end) + 1);
+          target = { x: x1 + 1, y: box.top + HEAD_ROW + (box.rows.get(c.id) ?? 0) * ROW_H + 6, w: Math.max(x2 - x1 - 2, 8), h: ROW_H - 12 };
+        });
+        const t = target as { x: number; y: number; w: number; h: number } | null;
+        return (
+          <g data-noexport="1" pointerEvents="none">
+            {t && <path d={para(t.x - 3, t.y - 3, t.w + 6, t.h + 6, slant(t.w + 6, t.h + 6))} fill="rgba(20,109,209,0.12)" stroke="#146dd1" strokeWidth={2} strokeLinejoin="round" />}
+            <path d={`M${linkLine.x1} ${linkLine.y1}L${linkLine.x2} ${linkLine.y2}`} stroke="#146dd1" strokeWidth={2} strokeDasharray="5 4" strokeLinecap="round" />
+            <circle cx={linkLine.x2} cy={linkLine.y2} r={4} fill="#146dd1" />
           </g>
         );
       })()}
