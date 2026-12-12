@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Board, { type Kind, type Mode, type Selection } from "./Board";
 import { EditDialog, ProjectDialog, ConfirmDialog, NewProjectDialog, type Patch } from "./Dialogs";
-import { layout, LEFT, type View } from "./layout";
-import { Project, Card, Milestone, Lane, PALETTE, addDays, fromDay, parseProject, sampleProject, toDay, uid } from "./model";
+import { layout, leftOf, type View } from "./layout";
+import { Project, Card, Milestone, Lane, PALETTE, addDays, fromDay, parseProject, sampleProject, toDay, todayIso, uid } from "./model";
 import { api } from "./api";
 import { exportPdf, exportPng } from "./exporter";
 
@@ -30,7 +30,7 @@ const ic = {
   spark: svg("M8 2l1.4 3.6L13 7l-3.6 1.4L8 12l-1.4-3.6L3 7l3.6-1.4z"), save: svg("M3 3h8l2 2v8H3zM5.5 3v3.5h4V3M5.5 13V9.5h5V13"),
   undo: svg("M6 4L3 7l3 3M3 7h6a4 4 0 0 1 0 6H7"), redo: svg("M10 4l3 3-3 3M13 7H7a4 4 0 0 0 0 6h2"),
   gear: svg("M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"),
-  zoom: svg("M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5L14 14"), down: svg("M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"),
+  panel: svg("M2.5 3h11v10h-11zM6.5 3v10"), zoom: svg("M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5L14 14"), down: svg("M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"),
 };
 const isTauri = "__TAURI_INTERNALS__" in window;
 const isMac = /Mac/i.test(navigator.platform);
@@ -42,7 +42,7 @@ export default function App() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [view, setViewState] = useState<View>(() => {
-    try { const v = JSON.parse(localStorage.getItem("gantty.view") ?? ""); return { weeks: v.weeks === true, days: v.days === true }; } catch { return { weeks: false, days: false }; }
+    try { const v = JSON.parse(localStorage.getItem("gantty.view") ?? ""); return { weeks: v.weeks === true, days: v.days === true, names: v.names !== false }; } catch { return { weeks: false, days: false, names: true }; }
   });
   const setView = (v: Partial<View>) => setViewState((o) => { const n = { ...o, ...v }; localStorage.setItem("gantty.view", JSON.stringify(n)); return n; });
   const [selected, setSelected] = useState<Selection>(null);
@@ -60,7 +60,7 @@ export default function App() {
 
   const eff = useMemo(() => applyPreview(p, preview), [p, preview]);
   const days = layout(p, 1).days;
-  const ppd = Math.max(0.4, ((avail - LEFT - 20) / days) * zoom);
+  const ppd = Math.max(0.4, ((avail - leftOf(view) - 20) / days) * zoom);
   const L = useMemo(() => layout(eff, ppd, view), [eff, ppd, view]);
   const pRef = useRef(p); pRef.current = p;
   const LRef = useRef(L); LRef.current = L;
@@ -155,7 +155,7 @@ export default function App() {
   // ----- editing helpers -----
   const dayAt = (clientX: number) => {
     const r = svgRef.current!.getBoundingClientRect();
-    return Math.floor((clientX - r.left - LEFT) / LRef.current.ppd) + LRef.current.startDay;
+    return Math.floor((clientX - r.left - LRef.current.left) / LRef.current.ppd) + LRef.current.startDay;
   };
   const patchProject = (fn: (q: Project) => Project) => commit(fn(pRef.current));
   const saveItem = (kind: Kind, id: string, v: Patch) => patchProject((q) => {
@@ -174,6 +174,14 @@ export default function App() {
     if (i < 0 || j < 0 || j >= q.lanes.length) return q;
     const lanes = [...q.lanes]; [lanes[i], lanes[j]] = [lanes[j], lanes[i]]; return { ...q, lanes };
   });
+  const addTask = (laneId: string) => {
+    const Lr = LRef.current, today = toDay(todayIso());
+    const d = Math.min(Math.max(today, Lr.startDay), Math.max(Lr.endDay - 6, Lr.startDay));
+    const c: Card = { id: uid(), title: "New task", start: fromDay(d), end: fromDay(d + 6) };
+    patchProject((x) => ({ ...x, lanes: x.lanes.map((l) => (l.id === laneId ? { ...l, collapsed: false, cards: [...l.cards, c] } : l)) }));
+    setEditing({ kind: "card", id: c.id });
+  };
+  const toggleLane = (laneId: string) => patchProject((x) => ({ ...x, lanes: x.lanes.map((l) => (l.id === laneId ? { ...l, collapsed: !l.collapsed } : l)) }));
   const addLane = () => {
     const lane: Lane = { id: uid(), name: "New lane", icon: "", color: PALETTE[pRef.current.lanes.length % PALETTE.length], cards: [] };
     patchProject((q) => ({ ...q, lanes: [...q.lanes, lane] })); setEditing({ kind: "lane", id: lane.id });
@@ -230,6 +238,7 @@ export default function App() {
     undo: () => { const a = document.activeElement as HTMLElement | null; if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) document.execCommand("undo"); else undo(); },
     redo: () => { const a = document.activeElement as HTMLElement | null; if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) document.execCommand("redo"); else redo(); },
     lane: addLane, project: () => setShowProject(true),
+    names: () => setView({ names: !view.names }),
     weeks: () => setView({ weeks: !view.weeks }), days: () => setView({ days: !view.days }),
   };
   useEffect(() => {
@@ -291,7 +300,7 @@ export default function App() {
 
       <div className="board" ref={scroller} onPointerDown={(e) => e.target === e.currentTarget && setSelected(null)}>
         <Board p={eff} L={L} selected={selected} svgRef={svgRef} onDown={onDown} onBlank={() => setSelected(null)}
-          onDouble={(kind, id) => setEditing({ kind, id })} onAdd={onAdd} view={view} onView={setView} />
+          onDouble={(kind, id) => setEditing({ kind, id })} onAdd={onAdd} view={view} onView={setView} onToggle={toggleLane} onAddTask={addTask} />
       </div>
 
       {status && <div className="toast">{status}</div>}

@@ -1,6 +1,6 @@
 // Data model and date helpers. Dates are ISO strings (YYYY-MM-DD); all maths uses whole UTC days.
 export type Card = { id: string; title: string; start: string; end: string; icon?: string; color?: string };
-export type Lane = { id: string; name: string; icon: string; color: string; cards: Card[] };
+export type Lane = { id: string; name: string; icon: string; color: string; cards: Card[]; collapsed?: boolean };
 export type Milestone = { id: string; label: string; date: string; icon: string };
 export type Project = {
   version: 1;
@@ -102,7 +102,7 @@ export function parseProject(text: string): Project {
     if (validDate(m?.date)) p.milestones.push({ id: str(m.id, 24, uid()), label: str(m.label, 40), date: m.date, icon: str(m.icon, 8, "🚀") });
   }
   for (const l of (Array.isArray(raw.lanes) ? raw.lanes : []).slice(0, 50)) {
-    const lane: Lane = { id: str(l?.id, 24, uid()), name: str(l?.name, 40, "Lane"), icon: str(l?.icon, 8), color: colour(l?.color, PALETTE[0]), cards: [] };
+    const lane: Lane = { id: str(l?.id, 24, uid()), name: str(l?.name, 40, "Lane"), icon: str(l?.icon, 8), color: colour(l?.color, PALETTE[0]), cards: [], ...(l?.collapsed === true ? { collapsed: true } : {}) };
     for (const c of (Array.isArray(l?.cards) ? l.cards : []).slice(0, 2000)) {
       const d = span(c?.start, c?.end);
       if (d) lane.cards.push({ id: str(c.id, 24, uid()), title: str(c.title, 120), start: d[0], end: d[1],

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { RefObject } from "react";
 import { Project, monthsOf, toDay, todayIso, mix, textOn, weekday, isoWeek } from "./model";
-import { Layout, View, LEFT, MONTH_H, MIL, ROW, LANE_PAD, MAX_DAYS_VIEW } from "./layout";
+import { Layout, View, MONTH_H, MIL, HEAD_ROW, ROW_H, ADD_H, MAX_DAYS_VIEW } from "./layout";
 
 export type Kind = "card" | "milestone" | "lane";
 export type Mode = "move" | "start" | "end";
@@ -14,21 +14,22 @@ type Props = {
   onAdd: (kind: "card" | "milestone", laneId: string | null, e: React.MouseEvent) => void;
   onBlank: () => void;
   view: View; onView: (v: Partial<View>) => void;
+  onToggle: (laneId: string) => void; onAddTask: (laneId: string) => void;
 };
 
 const FONT = '"SF Pro Display", -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif';
 const INK = "#26262b", LINE = "#dcdce2";
 
 /** Keeps the font size and cuts a too-long label with "..". Width is estimated per character. */
-function fit(label: string, avail: number): string {
-  const per = 12 * 0.56;
+function fit(label: string, avail: number, size = 13): string {
+  const per = size * 0.56;
   if (label.length * per <= avail) return label;
   const n = Math.floor(avail / per) - 2;
   return n < 1 ? "" : label.slice(0, n).trimEnd() + "..";
 }
 
-export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd, onBlank, view, onView }: Props) {
-  const [tip, setTip] = useState<{ x: number; y: number; h: number; w: number; label: string; color: string; ink: string } | null>(null);
+export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd, onBlank, view, onView, onToggle, onAddTask }: Props) {
+  const LEFT = L.left, names = view.names;
   const months = monthsOf(p);
   const today = toDay(todayIso());
   const showToday = today >= L.startDay && today <= L.endDay;
@@ -45,6 +46,7 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
       <rect width={L.W} height={L.H} fill="transparent" onPointerDown={onBlank} />
 
       {/* header: months, optional weeks and days */}
+      {names && <>
       <clipPath id="nm"><rect x={12} y={0} width={LEFT - 24} height={26} /></clipPath>
       <g clipPath="url(#nm)">{(() => {
         // conservative width estimate (the export may use a wider fallback font): shrink to fit, then cut with ..
@@ -66,6 +68,7 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
         );
         return <>{pill(12, "Weeks", view.weeks, false, () => onView({ weeks: !view.weeks }))}{pill(86, "Days", view.days && canDays, !canDays, () => onView({ days: !view.days }))}</>;
       })()}
+      </>}
       {months.map((m, i) => (
         <g key={m.ym}>
           <rect x={L.x(m.start)} y={0} width={(m.end - m.start + 1) * L.ppd} height={MONTH_H} fill={i % 2 ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.52)"} />
@@ -74,6 +77,12 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
           {i % 2 === 1 && <rect x={L.x(m.start)} y={MONTH_H} width={(m.end - m.start + 1) * L.ppd} height={lanesBottom - MONTH_H} fill="rgba(60,80,160,0.045)" />}
         </g>
       ))}
+      {/* toggle for the name column, always reachable on the board itself */}
+      <g data-noexport="1" style={{ cursor: "pointer" }} onPointerDown={(e) => e.stopPropagation()} onClick={() => onView({ names: !names })}>
+        <title>{names ? "Hide the name column" : "Show the name column"}</title>
+        <rect x={names ? LEFT - 30 : LEFT + 5} y={6} width={24} height={24} rx={8} fill={names ? "rgba(255,255,255,0.8)" : "#146dd1"} stroke={names ? "rgba(40,40,90,0.25)" : "#146dd1"} />
+        <path d={`M${(names ? LEFT - 30 : LEFT + 5) + 6} 12h12v12h-12zM${(names ? LEFT - 30 : LEFT + 5) + 11} 12v12`} fill="none" stroke={names ? "#3a3a48" : "#ffffff"} strokeWidth={1.6} strokeLinejoin="round" />
+      </g>
       {L.weekH > 0 && (() => {
         const cells = []; let idx = 0;
         for (let d = L.startDay - weekday(L.startDay); d <= L.endDay; d += 7, idx++) {
@@ -87,7 +96,7 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
               <line x1={L.x(a)} x2={L.x(a)} y1={L.weekY} y2={lanesBottom} stroke="rgba(40,40,90,0.035)" />
             </g>);
         }
-        return <>{text(16, L.weekY + 15, "Weeks", 11, { fill: "#6a6a76" })}{cells}</>;
+        return <>{names && text(16, L.weekY + 15, "Weeks", 11, { fill: "#6a6a76" })}{cells}</>;
       })()}
       {L.dayH > 0 && (() => {
         const cells = [];
@@ -104,12 +113,12 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
               {show && L.ppd >= 1.5 && text(x + L.ppd / 2, L.dayY + 15, String(new Date(d * 86400000).getUTCDate()), 10, { textAnchor: "middle", fill: isToday ? "#c1121f" : "#4a4a58", fontWeight: isToday ? 700 : 400 })}
             </g>);
         }
-        return <>{text(16, L.dayY + 15, "Days", 11, { fill: "#6a6a76" })}{cells}</>;
+        return <>{names && text(16, L.dayY + 15, "Days", 11, { fill: "#6a6a76" })}{cells}</>;
       })()}
 
       {/* milestones */}
       <rect x={LEFT} y={L.milY} width={right - LEFT} height={MIL} fill="rgba(255,255,255,0.46)" onDoubleClick={(e) => onAdd("milestone", null, e)} />
-      {text(16, L.milY + 40, "Milestones", 13, { fill: "#5a5a66" })}
+      {names && text(16, L.milY + 40, "Milestones", 13, { fill: "#5a5a66" })}
       {p.milestones.map((m) => {
         const x = L.x(toDay(m.date) + 0.5), w = Math.max(40, m.label.length * 6.6 + 12);
         return (
@@ -125,54 +134,94 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
         );
       })}
 
-      {/* lanes */}
+      {/* sections (lanes) with their subtasks */}
       {p.lanes.map((lane, i) => {
         const box = L.lanes[i];
         const tc = textOn(lane.color);
+        const starts = lane.cards.map((c) => toDay(c.start)), ends = lane.cards.map((c) => toDay(c.end));
+        const open = !box.collapsed;
         return (
           <g key={lane.id}>
-            <rect x={LEFT} y={box.top} width={right - LEFT} height={box.height} fill="rgba(255,255,255,0.18)" onDoubleClick={(e) => onAdd("card", lane.id, e)} />
-            <line x1={0} x2={right} y1={box.top + box.height} y2={box.top + box.height} stroke="rgba(40,40,90,0.06)" />
-            <g style={{ cursor: "pointer" }} onDoubleClick={() => onDouble("lane", lane.id)} onPointerDown={(e) => onDown("lane", lane.id, "move", e)}>
-              <rect x={0} y={box.top} width={LEFT} height={box.height} fill={mix(lane.color, "#ffffff", 0.55)} fillOpacity={0.55} stroke={sel("lane", lane.id) ? "#146dd1" : "rgba(255,255,255,0.9)"} strokeWidth={sel("lane", lane.id) ? 3 : 1} />
-              <rect x={0} y={box.top} width={5} height={box.height} fill={lane.color} />
-              <rect x={14} y={box.top + 12} width={LEFT - 26} height={28} rx={14} fill={lane.color} />
-              {text(22, box.top + 31, `${lane.icon} ${lane.name}`.trim().slice(0, 18), 14, { fill: tc, fontWeight: 600 })}
+            {/* backgrounds: tinted label column, soft timeline */}
+            <rect x={0} y={box.top} width={LEFT} height={box.height} rx={14} fill={mix(lane.color, "#ffffff", 0.82)} fillOpacity={0.7} />
+            <rect x={LEFT} y={box.top} width={right - LEFT} height={box.height} fill="rgba(255,255,255,0.22)" />
+            <rect x={0} y={box.top + 8} width={4} height={box.height - 16} rx={2} fill={lane.color} />
+            {sel("lane", lane.id) && <rect x={1} y={box.top} width={right - 2} height={box.height} rx={14} fill="none" stroke="#146dd1" strokeWidth={2} />}
+
+            {/* section header */}
+            <g style={{ cursor: "pointer" }} onPointerDown={(e) => onDown("lane", lane.id, "move", e)} onDoubleClick={() => onDouble("lane", lane.id)}>
+              <rect x={0} y={box.top} width={right} height={HEAD_ROW} fill="transparent" />
+              {(() => { // collapse arrow
+                const sz = names ? 20 : 14, x = names ? 10 : 2, y = box.top + (names ? 9 : 12);
+                const d = open ? `M${x + sz * 0.27} ${y + sz * 0.4}l${sz * 0.23} ${sz * 0.23} ${sz * 0.23} ${-sz * 0.23}` : `M${x + sz * 0.4} ${y + sz * 0.25}l${sz * 0.23} ${sz * 0.23} ${-sz * 0.23} ${sz * 0.23}`;
+                return (
+                  <g data-noexport="1" onPointerDown={(e) => e.stopPropagation()} onClick={() => onToggle(lane.id)} style={{ cursor: "pointer" }}>
+                    <title>{open ? "Collapse" : "Expand"}</title>
+                    <rect x={x} y={y} width={sz} height={sz} rx={sz * 0.3} fill="rgba(255,255,255,0.75)" />
+                    <path d={d} fill="none" stroke="#3a3a48" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+                  </g>
+                );
+              })()}
+              {names && <>
+                <rect x={36} y={box.top + 6} width={LEFT - 78} height={26} rx={13} fill={lane.color} />
+                {text(48, box.top + 24, fit(`${lane.icon} ${lane.name}`.trim(), LEFT - 130), 13, { fill: tc, fontWeight: 700 })}
+                <title>{`${lane.cards.length} task${lane.cards.length === 1 ? "" : "s"}`}</title>
+                <circle cx={LEFT - 56} cy={box.top + 19} r={10} fill={tc === "#ffffff" ? "rgba(255,255,255,0.28)" : "rgba(0,0,0,0.12)"} />
+                {text(LEFT - 56, box.top + 23, String(lane.cards.length), 11, { textAnchor: "middle", fontWeight: 700, fill: tc })}
+                <g data-noexport="1" onPointerDown={(e) => e.stopPropagation()} onClick={() => onAddTask(lane.id)} style={{ cursor: "pointer" }}>
+                  <title>Add a task to this section</title>
+                  <circle cx={LEFT - 15} cy={box.top + 19} r={9} fill="rgba(255,255,255,0.8)" stroke={lane.color} />
+                  <path d={`M${LEFT - 19} ${box.top + 19}h8M${LEFT - 15} ${box.top + 15}v8`} stroke="#3a3a48" strokeWidth={1.6} strokeLinecap="round" />
+                </g>
+              </>}
+              {lane.cards.length > 0 && (() => {
+                const x1 = L.x(Math.min(...starts)), x2 = L.x(Math.max(...ends) + 1), bw = Math.max(x2 - x1, 6);
+                const label = `${lane.icon} ${lane.name} · ${lane.cards.length}`.trim();
+                return (<>
+                  <rect x={x1} y={box.top + 12} width={bw} height={14} rx={7} fill={lane.color} fillOpacity={names ? 0.3 : 0.9} stroke={lane.color} strokeWidth={1.2} />
+                  {!names && text(Math.max(x1, LEFT) + 10, box.top + 23, label, 11, { fill: tc, fontWeight: 700 })}
+                </>);
+              })()}
+              {!names && lane.cards.length === 0 && text(LEFT + 10, box.top + 23, `${lane.icon} ${lane.name} · 0`.trim(), 12, { fill: "#4a4a58", fontWeight: 700 })}
             </g>
-            {lane.cards.map((c) => {
+
+            {open && lane.cards.map((c) => {
               const row = box.rows.get(c.id) ?? 0;
+              const rowTop = box.top + HEAD_ROW + row * ROW_H;
               const x1 = L.x(toDay(c.start)), x2 = L.x(toDay(c.end) + 1);
-              const w = Math.max(x2 - x1 - 2, 8), y = box.top + LANE_PAD + row * ROW + 1, h = ROW - 4;
-              const base = c.color ?? lane.color, fill = base, ink = textOn(base);
-              const label = `${c.icon ? c.icon + " " : ""}${c.title}`;
+              const w = Math.max(x2 - x1 - 2, 8), y = rowTop + 6, h = ROW_H - 12;
+              const base = c.color ?? lane.color, label = `${c.icon ? c.icon + " " : ""}${c.title}`;
               return (
-                <g key={c.id} style={{ cursor: "grab" }} onPointerEnter={() => label.length * 12 * 0.56 > w - 22 && setTip({ x: x1 + 1, y, h, w, label, color: base, ink })} onPointerLeave={() => setTip(null)} onPointerDown={(e) => { setTip(null); onDown("card", c.id, "move", e); }} onDoubleClick={(e) => { e.stopPropagation(); onDouble("card", c.id); }}>
-                  <clipPath id={`k${c.id}`}><rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} /></clipPath>
-                  <rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} fill={fill} stroke={sel("card", c.id) ? "#1b1b2f" : "rgba(255,255,255,0.9)"} strokeWidth={sel("card", c.id) ? 2.5 : 1} />
-                  <g clipPath={`url(#k${c.id})`}>{(() => { const t = fit(label, w - 22); return t ? text(x1 + 11, y + h / 2 + 5, t, 12, { fill: ink, fontWeight: 600 }) : null; })()}</g>
-                  <rect x={x1 + 1} y={y} width={6} height={h} fill="transparent" style={{ cursor: "ew-resize" }} onPointerDown={(e) => { e.stopPropagation(); onDown("card", c.id, "start", e); }} />
-                  <rect x={x1 + 1 + w - 6} y={y} width={6} height={h} fill="transparent" style={{ cursor: "ew-resize" }} onPointerDown={(e) => { e.stopPropagation(); onDown("card", c.id, "end", e); }} />
+                <g key={c.id}>
+                  <rect x={LEFT} y={rowTop} width={right - LEFT} height={ROW_H} fill="transparent" onDoubleClick={(e) => onAdd("card", lane.id, e)} />
+                  <line x1={14} x2={right} y1={rowTop + ROW_H} y2={rowTop + ROW_H} stroke="rgba(40,40,90,0.05)" />
+                  {/* subtask name in the label column */}
+                  {names && <g style={{ cursor: "pointer" }} onPointerDown={(e) => onDown("card", c.id, "move", e)} onDoubleClick={(e) => { e.stopPropagation(); onDouble("card", c.id); }}>
+                    <title>{label}</title>
+                    <rect x={30} y={rowTop + 3} width={LEFT - 42} height={ROW_H - 6} rx={(ROW_H - 6) / 2} fill={base} stroke={sel("card", c.id) ? "#1b1b2f" : "none"} strokeWidth={2} />
+                    {text(42, rowTop + ROW_H / 2 + 4.5, fit(label, LEFT - 66, 12), 12, { fill: textOn(base), fontWeight: 600 })}
+                  </g>}
+                  {/* the bar */}
+                  <g style={{ cursor: "grab" }} onPointerDown={(e) => onDown("card", c.id, "move", e)} onDoubleClick={(e) => { e.stopPropagation(); onDouble("card", c.id); }}>
+                    <title>{`${label}\n${c.start} → ${c.end}`}</title>
+                    <rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} fill={base} stroke={sel("card", c.id) ? "#1b1b2f" : "rgba(255,255,255,0.9)"} strokeWidth={sel("card", c.id) ? 2.5 : 1} />
+                    {(() => { const t = fit(label, w - 20, 12); return t ? text(x1 + 11, y + h / 2 + 4, t, 12, { fill: textOn(base), fontWeight: 600, pointerEvents: "none" }) : null; })()}
+                    <rect x={x1 + 1} y={y} width={6} height={h} fill="transparent" style={{ cursor: "ew-resize" }} onPointerDown={(e) => { e.stopPropagation(); onDown("card", c.id, "start", e); }} />
+                    <rect x={x1 + 1 + w - 6} y={y} width={6} height={h} fill="transparent" style={{ cursor: "ew-resize" }} onPointerDown={(e) => { e.stopPropagation(); onDown("card", c.id, "end", e); }} />
+                  </g>
                 </g>
               );
             })}
+            {open && (
+              <g data-noexport="1" style={{ cursor: "pointer" }} onPointerDown={(e) => e.stopPropagation()} onClick={() => onAddTask(lane.id)}>
+                <rect x={names ? 14 : LEFT} y={box.top + HEAD_ROW + lane.cards.length * ROW_H} width={names ? LEFT - 22 : 120} height={ADD_H} rx={8} fill="transparent" />
+                {text(names ? 42 : LEFT + 10, box.top + HEAD_ROW + lane.cards.length * ROW_H + 17, "+ Add task", 12, { fill: "#6a6a76" })}
+              </g>
+            )}
           </g>
         );
       })}
       {p.lanes.length === 0 && text(LEFT + 20, L.lanesY + 30, "No lanes yet. Use “+ Lane” in the toolbar.", 14, { fill: "#8a8a96" })}
-
-      {/* hover tooltip for cut-off card titles */}
-      {tip && (() => {
-        const tw = tip.label.length * 7 + 22, th = 26;
-        const x = Math.min(Math.max(tip.x + tip.w / 2 - tw / 2, 4), Math.max(L.W - tw - 4, 4));
-        const above = tip.y - th - 8 >= 0, y = above ? tip.y - th - 8 : tip.y + tip.h + 8;
-        return (
-          <g data-noexport="1" pointerEvents="none">
-            <rect x={x + 1} y={y + 2} width={tw} height={th} rx={th / 2} fill="rgba(0,0,0,0.18)" />
-            <rect x={x} y={y} width={tw} height={th} rx={th / 2} fill={tip.color} stroke="rgba(255,255,255,0.95)" strokeWidth={1.5} />
-            {text(x + tw / 2, y + 17, tip.label, 12, { textAnchor: "middle", fontWeight: 600, fill: tip.ink })}
-          </g>
-        );
-      })()}
 
       {/* today */}
       {showToday && <line x1={L.x(today + 0.5)} x2={L.x(today + 0.5)} y1={0} y2={lanesBottom} stroke="#e5383b" strokeWidth={1.5} />}

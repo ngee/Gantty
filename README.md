@@ -6,7 +6,9 @@ A small, fully **offline** desktop app for building **Gantt-style roadmaps**: la
 
 ## Features
 
-- **Lanes and cards**: drag a card to move it, drag its edges to resize it, double-click to edit, double-click an empty spot to add one. Colors, optional emoji icons, automatic stacking of overlapping cards.
+- **Sections with tasks**: a classic task list. Each section (lane) has a header with a task count and a summary bar, and one row per task with the task name in white inside its bar. Collapse a section with its arrow; add tasks with the `+` button, the *+ Add task* row, or a double-click on a row.
+- **Mouse editing**: drag a bar to move it (drop it on another section to move the task), drag its ends to resize it, double-click to edit. Colors and optional emoji icons.
+- **Name column**: the left column lists the sections and tasks. Hide or show it with the panel icon on the board, the *Board* menu, or `⇧⌘B`; the chart then uses the full width.
 - **Milestones** with an icon and a dashed line down through all lanes.
 - **Flexible range**: pick any period (up to 10 years). Optional **Weeks** (ISO week numbers) and **Days** rows with weekend shading and a red *today* line, toggled with the `+` pills in the top-left corner.
 - **New project wizard**: name, period, milestones and lanes in one dialog. **Example** loads a full sample chart.
@@ -44,12 +46,13 @@ The built app is in `src-tauri/target/release/bundle/`. Builds are **not code-si
 | Undo / Redo | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Shift+Z |
 | Add lane | ⇧⌘L | Ctrl+Shift+L |
 | Weeks / Days | ⇧⌘W / ⇧⌘D | Ctrl+Shift+W / D |
+| Show / hide the name column | ⇧⌘B | Ctrl+Shift+B |
 | Delete selection | ⌫ | Delete |
 
 ## Project layout
 
 - `src/model.ts`: project data, dates, validation of loaded files
-- `src/layout.ts`, `src/Board.tsx`: the timeline, drawn as inline SVG (so exports look like the screen)
+- `src/layout.ts`, `src/Board.tsx`: the sections and timeline, drawn as inline SVG (so exports look like the screen)
 - `src/App.tsx`, `src/Dialogs.tsx`: toolbar, dragging, undo, dialogs
 - `src/exporter.ts`: PNG and a small hand-written PDF writer
 - `src-tauri/src/lib.rs`: dialogs, file access, session, native menus
@@ -60,6 +63,8 @@ The built app is in `src-tauri/target/release/bundle/`. Builds are **not code-si
 - Windows build is untested, and the translucent window effect is macOS only.
 - Not notarized: other Macs will warn until you build it yourself or allow it.
 - Month names are English.
+- Tasks keep the order they were created in (no automatic sorting or drag-to-reorder yet).
+- With the name column hidden, the project title is not drawn, so it is missing from exports made in that mode.
 
 ## Licence
 

@@ -103,3 +103,11 @@ test("european date format", () => {
   assert.equal(parseMonthEu("13/2026"), null);
   assert.equal(formatEu(""), "");
 });
+
+test("collapsed sections survive a save and load", () => {
+  const p = sampleProject(2026);
+  p.lanes[0].collapsed = true;
+  const q = parseProject(JSON.stringify(p));
+  assert.equal(q.lanes[0].collapsed, true);
+  assert.equal(q.lanes[1].collapsed, undefined);
+});

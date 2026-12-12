@@ -223,6 +223,7 @@ fn build_menu(app: &mut tauri::App) -> tauri::Result<()> {
         .item(&item("lane", "Add Lane", Some("CmdOrCtrl+Shift+L"))?)
         .item(&item("project", "Project Settings…", Some("CmdOrCtrl+,"))?)
         .separator()
+        .item(&item("names", "Show / Hide Task Names", Some("CmdOrCtrl+Shift+B"))?)
         .item(&item("weeks", "Show / Hide Weeks", Some("CmdOrCtrl+Shift+W"))?)
         .item(&item("days", "Show / Hide Days", Some("CmdOrCtrl+Shift+D"))?)
         .build()?;

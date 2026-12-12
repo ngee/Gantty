@@ -112,4 +112,6 @@ button.tb.solid:hover:not(:disabled) { color: #fff; filter: brightness(1.08); ba
 .file { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted); background: rgba(255,255,255,.45); white-space: nowrap; }
 .file b { width: 8px; height: 8px; border-radius: 50%; background: #38a86f; }
 .file.dirty b { background: #f5a623; }
-@media (max-width: 1180px) { .file { font-size: 0; gap: 0; padding: 5px; } }
+@media (max-width: 1360px) { .file { font-size: 0; gap: 0; padding: 5px; } }
+
+button.tb.on { background: rgba(20,109,209,.14); color: var(--accent); }
