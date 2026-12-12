@@ -20,6 +20,22 @@ type Props = {
 const FONT = '"SF Pro Display", -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif';
 /** The bar fades from this share of its colour at the left end to 100% at the right end. */
 const FADE_START = 0.3;
+/** Parallelogram: both ends lean to the right by k (never more than a third of the width). */
+const slant = (w: number, h: number) => Math.min(h * 0.45, w / 3);
+const CORNER = 9; // corner rounding of the parallelograms, in pixels
+const para = (x: number, y: number, w: number, h: number, k: number, r = CORNER) => {
+  const pts: [number, number][] = [[x + k, y], [x + w, y], [x + w - k, y + h], [x, y + h]];
+  let d = "";
+  pts.forEach((c, i) => {
+    const a = pts[(i + 3) % 4], b = pts[(i + 1) % 4];
+    const la = Math.hypot(a[0] - c[0], a[1] - c[1]), lb = Math.hypot(b[0] - c[0], b[1] - c[1]);
+    const ra = Math.min(r, la / 2), rb = Math.min(r, lb / 2);             // never round more than half an edge
+    const p1 = [c[0] + ((a[0] - c[0]) / la) * ra, c[1] + ((a[1] - c[1]) / la) * ra];
+    const p2 = [c[0] + ((b[0] - c[0]) / lb) * rb, c[1] + ((b[1] - c[1]) / lb) * rb];
+    d += `${i === 0 ? "M" : "L"}${p1[0].toFixed(2)} ${p1[1].toFixed(2)}Q${c[0]} ${c[1]} ${p2[0].toFixed(2)} ${p2[1].toFixed(2)}`;
+  });
+  return d + "Z";
+};
 const MOVE = "transform .24s cubic-bezier(.2,.8,.2,1)"; // rows and sections glide when the order changes
 const gradId = (hex: string) => `bar-${hex.replace("#", "")}`;
 const INK = "#26262b", LINE = "#dcdce2";
@@ -34,6 +50,7 @@ function fit(label: string, avail: number, size = 13): string {
 
 export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd, onBlank, view, onView, onToggle, onAddTask }: Props) {
   const LEFT = L.left, names = view.names;
+  const [tip, setTip] = useState<{ x: number; y: number; w: number; h: number; label: string; color: string; ink: string } | null>(null);
   const months = monthsOf(p);
   const today = toDay(todayIso());
   const showToday = today >= L.startDay && today <= L.endDay;
@@ -132,7 +149,7 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
       <rect x={LEFT} y={L.milY} width={right - LEFT} height={MIL} fill="rgba(255,255,255,0.46)" onDoubleClick={(e) => onAdd("milestone", null, e)} />
       {names && text(16, L.milY + 40, "Milestones", 13, { fill: "#5a5a66" })}
       {p.milestones.map((m) => {
-        const x = L.x(toDay(m.date) + 0.5), w = Math.max(40, m.label.length * 6.6 + 12);
+        const x = L.x(toDay(m.date) + 0.5), w = Math.max(40, m.label.length * 7.2 + 14);
         return (
           <g key={m.id}>
             <line x1={x} x2={x} y1={L.milY + 30} y2={lanesBottom} stroke="#38a86f" strokeWidth={1.5} strokeDasharray="4 4" />
@@ -140,7 +157,7 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
               <rect x={x - w / 2} y={L.milY + 6} width={w} height={MIL - 12} rx={6} fill="transparent" stroke={sel("milestone", m.id) ? "#146dd1" : "none"} strokeWidth={2} />
               {text(x, L.milY + 30, m.icon, 22, { textAnchor: "middle" })}
               <rect x={x - w / 2 + 2} y={L.milY + 38} width={w - 4} height={17} rx={8} fill="#38a86f" />
-              {text(x, L.milY + 51, m.label, 11, { textAnchor: "middle", fontWeight: 700, fill: "#ffffff" })}
+              {text(x, L.milY + 51, m.label, 12, { textAnchor: "middle", fontWeight: 700, fill: "#ffffff" })}
             </g>
           </g>
         );
@@ -192,11 +209,14 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
                 const totalDays = lane.cards.reduce((a, c) => a + (toDay(c.end) - toDay(c.start) + 1), 0);
                 const done = lane.cards.reduce((a, c) => a + (toDay(c.end) - toDay(c.start) + 1) * Math.min(100, c.progress ?? 0) / 100, 0);
                 const pct = totalDays ? done / totalDays : 0;
-                return (<>
-                  <rect x={x1} y={T + 12} width={bw} height={14} rx={7} fill={lane.color} fillOpacity={names ? 0.3 : 0.9} stroke={lane.color} strokeWidth={1.2} />
-                  {pct > 0 && names && <><clipPath id={`s${lane.id}`}><rect x={x1} y={T + 12} width={bw} height={14} rx={7} /></clipPath><rect x={x1} y={T + 12} width={bw * pct} height={14} fill={lane.color} clipPath={`url(#s${lane.id})`} /></>}
-                  {!names && text(Math.max(x1, LEFT) + 10, T + 23, label, 11, { fill: tc, fontWeight: 700 })}
-                </>);
+                const k = slant(bw, 18), shown = fit(label, bw - 22 - k, 12);
+                return (<g
+                  onPointerEnter={() => shown !== label && setTip({ x: x1, y: box.top + 10, w: bw, h: 18, label, color: lane.color, ink: tc })}
+                  onPointerLeave={() => setTip(null)}>
+                  <path d={para(x1, T + 10, bw, 18, k)} fill={lane.color} fillOpacity={names ? 0.3 : 0.9} />
+                  {pct > 0 && names && <><clipPath id={`s${lane.id}`}><path d={para(x1, T + 10, bw, 18, k)} /></clipPath><rect x={x1} y={T + 10} width={bw * pct} height={18} fill={lane.color} clipPath={`url(#s${lane.id})`} /></>}
+                  {shown && text(Math.max(x1, LEFT) + 8 + k, T + 23.5, shown, 12, { fill: tc, fontWeight: 700, pointerEvents: "none", ...(names && tc === "#ffffff" ? { stroke: lane.color, strokeWidth: 3, strokeOpacity: 0.45, paintOrder: "stroke", strokeLinejoin: "round" } : {}) })}
+                </g>);
               })()}
               {!names && lane.cards.length === 0 && text(LEFT + 10, T + 23, `${lane.icon} ${lane.name} · 0`.trim(), 12, { fill: "#4a4a58", fontWeight: 700 })}
             </g>
@@ -212,26 +232,28 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
                   <rect x={LEFT} y={rowTop} width={right - LEFT} height={ROW_H} fill="transparent" onDoubleClick={(e) => onAdd("card", lane.id, e)} />
                   <line x1={14} x2={right} y1={rowTop + ROW_H} y2={rowTop + ROW_H} stroke="rgba(40,40,90,0.05)" />
                   {/* subtask name in the label column */}
-                  {names && <g style={{ cursor: "pointer" }} onPointerDown={(e) => onDown("card", c.id, "reorder", e)} onDoubleClick={(e) => { e.stopPropagation(); onDouble("card", c.id); }}>
+                  {names && <g style={{ cursor: "pointer" }} onPointerDown={(e) => { setTip(null); onDown("card", c.id, "reorder", e); }} onDoubleClick={(e) => { e.stopPropagation(); onDouble("card", c.id); }}
+                    onPointerEnter={() => fit(label, LEFT - 70, 12) !== label && setTip({ x: 30, y: box.top + rel + 3, w: LEFT - 42, h: ROW_H - 6, label, color: base, ink: textOn(base) })} onPointerLeave={() => setTip(null)}>
                     <title>{`${label} (drag to reorder)`}</title>
                     <rect x={30} y={rowTop + 3} width={LEFT - 42} height={ROW_H - 6} rx={(ROW_H - 6) / 2} fill={base} stroke={sel("card", c.id) ? "#1b1b2f" : "none"} strokeWidth={2} />
                     {text(42, rowTop + ROW_H / 2 + 4.5, fit(label, LEFT - 66, 12), 12, { fill: textOn(base), fontWeight: 600 })}
                   </g>}
                   {/* the bar */}
-                  <g style={{ cursor: "grab" }} onPointerDown={(e) => onDown("card", c.id, "move", e)} onDoubleClick={(e) => { e.stopPropagation(); onDouble("card", c.id); }}>
+                  <g style={{ cursor: "grab" }} onPointerDown={(e) => { setTip(null); onDown("card", c.id, "move", e); }} onDoubleClick={(e) => { e.stopPropagation(); onDouble("card", c.id); }}
+                    onPointerEnter={() => fit(label, w - 20 - slant(w, h), 12) !== label && setTip({ x: x1 + 1, y: box.top + rel + y, w, h, label, color: base, ink: textOn(base) })} onPointerLeave={() => setTip(null)}>
                     <title>{`${label}\n${c.start} → ${c.end}${c.progress ? `\n${c.progress}% done` : ""}`}</title>
                     {(() => {
-                      const prog = Math.min(100, Math.max(0, c.progress ?? 0));
-                      const outline = sel("card", c.id) ? "#1b1b2f" : base, ow = sel("card", c.id) ? 2.5 : 1.2;
-                      if (prog <= 0) return <rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} fill={`url(#${gradId(base)})`} stroke={outline} strokeWidth={ow} />;
+                      const prog = Math.min(100, Math.max(0, c.progress ?? 0)), k = slant(w, h), d = para(x1 + 1, y, w, h, k);
+                      const outline = sel("card", c.id) ? "#1b1b2f" : "none", ow = sel("card", c.id) ? 2.5 : 0; // no frame, so the fade shows
+                      if (prog <= 0) return <path d={d} fill={`url(#${gradId(base)})`} stroke={outline} strokeWidth={ow} strokeLinejoin="round" />;
                       return (<>
-                        <clipPath id={`p${c.id}`}><rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} /></clipPath>
-                        <rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} fill={mix(base, "#ffffff", 1 - FADE_START)} />
+                        <clipPath id={`p${c.id}`}><path d={d} /></clipPath>
+                        <path d={d} fill={mix(base, "#ffffff", 1 - FADE_START)} />
                         <rect x={x1 + 1} y={y} width={(w * prog) / 100} height={h} fill={base} clipPath={`url(#p${c.id})`} />
-                        <rect x={x1 + 1} y={y} width={w} height={h} rx={h / 2} fill="none" stroke={outline} strokeWidth={ow} />
+                        <path d={d} fill="none" stroke={outline} strokeWidth={ow} strokeLinejoin="round" />
                       </>);
                     })()}
-                    {(() => { const t = fit(label, w - 20, 12); return t ? text(x1 + 11, y + h / 2 + 4, t, 12, { fill: textOn(base), fontWeight: 600, pointerEvents: "none", ...(textOn(base) === "#ffffff" ? { stroke: base, strokeWidth: 3, strokeOpacity: 0.45, paintOrder: "stroke", strokeLinejoin: "round" } : {}) }) : null; })()}
+                    {(() => { const t = fit(label, w - 20 - slant(w, h), 12); return t ? text(x1 + 9 + slant(w, h), y + h / 2 + 4, t, 12, { fill: textOn(base), fontWeight: 600, pointerEvents: "none", ...(textOn(base) === "#ffffff" ? { stroke: base, strokeWidth: 3, strokeOpacity: 0.45, paintOrder: "stroke", strokeLinejoin: "round" } : {}) }) : null; })()}
                     {sel("card", c.id) && w > 24 && (() => {
                       const px = x1 + 1 + (w * Math.min(100, c.progress ?? 0)) / 100;
                       return (
@@ -260,6 +282,20 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
       })}
       {p.lanes.length === 0 && text(LEFT + 20, L.lanesY + 30, "No lanes yet. Use “+ Lane” in the toolbar.", 14, { fill: "#8a8a96" })}
 
+      {/* hover pill with the full text of a cut-off label */}
+      {tip && (() => {
+        const tw = tip.label.length * 7 + 24, th = 26;
+        const x = Math.min(Math.max(tip.x + tip.w / 2 - tw / 2, 4), Math.max(L.W - tw - 4, 4));
+        const above = tip.y - th - 6 >= 0, y = above ? tip.y - th - 6 : tip.y + tip.h + 6;
+        return (
+          <g data-noexport="1" pointerEvents="none">
+            <rect x={x + 1} y={y + 2} width={tw} height={th} rx={th / 2} fill="rgba(0,0,0,0.18)" />
+            <rect x={x} y={y} width={tw} height={th} rx={th / 2} fill={tip.color} stroke="rgba(255,255,255,0.95)" strokeWidth={1.5} />
+            {text(x + tw / 2, y + 17, tip.label, 12, { textAnchor: "middle", fontWeight: 600, fill: tip.ink })}
+          </g>
+        );
+      })()}
+
       {/* arrows between linked tasks ("starts after") */}
       {(() => {
         const pos = new Map<string, { x1: number; x2: number; cy: number }>();
@@ -267,7 +303,8 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
           const box = L.lanes[i]; if (box.collapsed) return;
           lane.cards.forEach((c) => {
             const x1 = L.x(toDay(c.start)), x2 = L.x(toDay(c.end) + 1), w = Math.max(x2 - x1 - 2, 8);
-            pos.set(c.id, { x1: x1 + 1, x2: x1 + 1 + w, cy: box.top + HEAD_ROW + (box.rows.get(c.id) ?? 0) * ROW_H + ROW_H / 2 });
+            const k = slant(w, ROW_H - 12);
+            pos.set(c.id, { x1: x1 + 1 + k / 2, x2: x1 + 1 + w - k / 2, cy: box.top + HEAD_ROW + (box.rows.get(c.id) ?? 0) * ROW_H + ROW_H / 2 });
           });
         });
         const out: ReactElement[] = [];
