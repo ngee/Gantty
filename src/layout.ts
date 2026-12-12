@@ -3,7 +3,7 @@ import { Project, monthEndDay, monthStartDay } from "./model";
 export const LEFT_FULL = 232, LEFT_HIDDEN = 18, MONTH_H = 46, WEEK_H = 22, DAY_H = 22, MIL = 72;
 export const HEAD_ROW = 38, ROW_H = 30, ADD_H = 26; // section header row, one row per subtask, "+ Add task" row
 
-export type View = { weeks: boolean; days: boolean; names: boolean };
+export type View = { weeks: boolean; days: boolean; names: boolean; follow: boolean };
 export const leftOf = (v: View) => (v.names ? LEFT_FULL : LEFT_HIDDEN);
 export const MAX_DAYS_VIEW = 1100; // beyond this the day row would be unreadable and slow
 
@@ -17,7 +17,7 @@ export type Layout = {
   x: (day: number) => number;
 };
 
-export function layout(p: Project, ppd: number, view: View = { weeks: false, days: false, names: true }): Layout {
+export function layout(p: Project, ppd: number, view: View = { weeks: false, days: false, names: true, follow: true }): Layout {
   const LEFT = leftOf(view);
   const startDay = monthStartDay(p.rangeStart), endDay = monthEndDay(p.rangeEnd);
   const days = endDay - startDay + 1;

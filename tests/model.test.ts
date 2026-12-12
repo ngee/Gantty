@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toDay, fromDay, monthEndDay, monthsOf, stack, parseProject, sampleProject, rangeDays, mix, textOn, blankProject, createProject, moveCard, moveLane, sortCards, duplicateCard, isoWeek, weekday, formatEu, parseEu, formatMonthEu, parseMonthEu } from "../src/model.ts";
+import { toDay, fromDay, monthEndDay, monthsOf, stack, parseProject, sampleProject, rangeDays, mix, textOn, blankProject, createProject, followersOf, moveCard, moveLane, sortCards, duplicateCard, isoWeek, weekday, formatEu, parseEu, formatMonthEu, parseMonthEu } from "../src/model.ts";
 import { buildPdf } from "../src/exporter.ts";
 
 test("date round trip and month ends", () => {
@@ -155,4 +155,13 @@ test("task links to a predecessor; dangling links are dropped", () => {
   assert.equal(q.lanes[0].cards[1].after, "a");
   assert.equal(q.lanes[0].cards[2].after, undefined);   // points to a missing task
   assert.equal(q.lanes[0].cards[0].after, undefined);   // points to itself
+});
+
+test("followers are found through chains and cycles do not hang", () => {
+  const p: any = mini();
+  p.lanes[0].cards[1].after = "a"; p.lanes[0].cards[2].after = "b"; p.lanes[1].cards[0].after = "c";
+  assert.deepEqual(followersOf(p, "a").sort(), ["b", "c", "d"]);
+  assert.deepEqual(followersOf(p, "d"), []);
+  p.lanes[0].cards[0].after = "d";                     // a deliberate loop a -> b -> c -> d -> a
+  assert.equal(followersOf(p, "a").length, 3);
 });

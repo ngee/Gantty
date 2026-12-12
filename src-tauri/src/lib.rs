@@ -227,6 +227,7 @@ fn build_menu(app: &mut tauri::App) -> tauri::Result<()> {
         .item(&item("sort", "Sort Tasks by Start Date", Some("CmdOrCtrl+Shift+O"))?)
         .separator()
         .item(&item("names", "Show / Hide Task Names", Some("CmdOrCtrl+Shift+B"))?)
+        .item(&item("follow", "Move Linked Tasks Together (on / off)", None)?)
         .item(&item("weeks", "Show / Hide Weeks", Some("CmdOrCtrl+Shift+W"))?)
         .item(&item("days", "Show / Hide Days", Some("CmdOrCtrl+Shift+D"))?)
         .build()?;

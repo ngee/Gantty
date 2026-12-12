@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Board, { type Kind, type Mode, type Selection } from "./Board";
 import { EditDialog, ProjectDialog, ConfirmDialog, NewProjectDialog, type Patch } from "./Dialogs";
 import { layout, leftOf, HEAD_ROW, ROW_H, type View } from "./layout";
-import { Project, Card, Milestone, Lane, PALETTE, addDays, fromDay, parseProject, sampleProject, moveCard, moveLane, sortCards, duplicateCard, toDay, todayIso, uid } from "./model";
+import { Project, Card, Milestone, Lane, PALETTE, addDays, fromDay, parseProject, sampleProject, followersOf, moveCard, moveLane, sortCards, duplicateCard, toDay, todayIso, uid } from "./model";
 import { api } from "./api";
 import { exportPdf, exportPng } from "./exporter";
 
-type Preview = { kind: Kind; id: string; start?: string; end?: string; date?: string; laneId?: string; index?: number; progress?: number; laneTo?: number };
+type Preview = { kind: Kind; id: string; start?: string; end?: string; date?: string; laneId?: string; index?: number; progress?: number; laneTo?: number; others?: { id: string; start: string; end: string }[] };
 type Hist = { past: Project[]; present: Project; future: Project[] };
 
 function applyPreview(p: Project, pv: Preview | null): Project {
@@ -20,6 +20,10 @@ function applyPreview(p: Project, pv: Preview | null): Project {
     if (pv.progress !== undefined) { if (pv.progress > 0) n.progress = pv.progress; else delete n.progress; }
     return n;
   }) })) };
+  if (pv.others?.length) {
+    const by = new Map(pv.others.map((o) => [o.id, o]));
+    q = { ...q, lanes: q.lanes.map((l) => ({ ...l, cards: l.cards.map((c) => { const o = by.get(c.id); return o ? { ...c, start: o.start, end: o.end } : c; }) })) };
+  }
   if (pv.laneId !== undefined) {
     const cur = p.lanes.find((l) => l.cards.some((c) => c.id === pv.id));
     const target = p.lanes.find((l) => l.id === pv.laneId);
@@ -47,7 +51,7 @@ export default function App() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [view, setViewState] = useState<View>(() => {
-    try { const v = JSON.parse(localStorage.getItem("gantty.view") ?? ""); return { weeks: v.weeks === true, days: v.days === true, names: v.names !== false }; } catch { return { weeks: false, days: false, names: true }; }
+    try { const v = JSON.parse(localStorage.getItem("gantty.view") ?? ""); return { weeks: v.weeks === true, days: v.days === true, names: v.names !== false, follow: v.follow !== false }; } catch { return { weeks: false, days: false, names: true, follow: true }; }
   });
   const setView = (v: Partial<View>) => setViewState((o) => { const n = { ...o, ...v }; localStorage.setItem("gantty.view", JSON.stringify(n)); return n; });
   const [selected, setSelected] = useState<Selection>(null);
@@ -57,6 +61,7 @@ export default function App() {
   const [showNew, setShowNew] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [status, setStatus] = useState("");
+  const [undoable, setUndoable] = useState(false);
   const [confirm, setConfirm] = useState<null | { title: string; text: string; actions: { label: string; kind?: "primary" | "danger"; run: () => void }[] }>(null);
   const [avail, setAvail] = useState(1000);
   const [ready, setReady] = useState(false);
@@ -70,7 +75,7 @@ export default function App() {
   const L = useMemo(() => layout(eff, ppd, view), [eff, ppd, view]);
   const pRef = useRef(p); pRef.current = p;
   const LRef = useRef(L); LRef.current = L;
-  const note = useCallback((s: string) => { setStatus(s); window.setTimeout(() => setStatus((x) => (x === s ? "" : x)), 3500); }, []);
+  const note = useCallback((s: string, canUndo = false) => { setStatus(s); setUndoable(canUndo); window.setTimeout(() => setStatus((x) => (x === s ? "" : x)), canUndo ? 6000 : 3500); }, []);
 
   // ----- history -----
   const commit = useCallback((next: Project) => { setHist((h) => ({ past: [...h.past.slice(-99), h.present], present: next, future: [] })); setDirty(true); }, []);
@@ -232,6 +237,11 @@ export default function App() {
         let s0 = toDay(card.start), en = toDay(card.end);
         if (mode === "move" || mode === "reorder") { s0 += dd; en += dd; } else if (mode === "start") s0 = Math.min(s0 + dd, en); else en = Math.max(en + dd, s0);
         last = { kind, id, start: fromDay(s0), end: fromDay(en) };
+        const delta = mode === "end" ? en - toDay(card.end) : mode === "move" ? dd : 0;   // linked tasks follow a move or a new end date
+        if (delta !== 0 && view.follow) {
+          const fs = followersOf(base, id);
+          if (fs.length) last.others = base.lanes.flatMap((l) => l.cards).filter((c) => fs.includes(c.id)).map((c) => ({ id: c.id, start: addDays(c.start, delta), end: addDays(c.end, delta) }));
+        }
         if (mode === "move" || mode === "reorder") {             // vertical position decides section and row
           const idx = bl.lanes.findIndex((b) => y >= b.top && y < b.top + b.height);
           if (idx >= 0) {
@@ -246,7 +256,15 @@ export default function App() {
     const up = () => {
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
       setPreview(null);
-      if (last) { const next = applyPreview(base, last); if (JSON.stringify(next) !== JSON.stringify(base)) commit(next); }
+      if (last) {
+        const next = applyPreview(base, last);
+        if (JSON.stringify(next) !== JSON.stringify(base)) {
+          commit(next);
+          const name = card ? card.title : ms ? ms.label : base.lanes.find((l) => l.id === id)?.name ?? "";
+          const more = last.others?.length ? ` and ${last.others.length} linked task${last.others.length === 1 ? "" : "s"}` : "";
+          note(kind === "lane" ? `Moved section ${name}` : mode === "progress" ? `${name}: ${last.progress}% done` : mode === "reorder" ? `Reordered ${name}` : mode === "move" ? `Moved ${name}${more}` : `Resized ${name}${more}`, true);
+        }
+      }
     };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
@@ -268,7 +286,7 @@ export default function App() {
     undo: () => { const a = document.activeElement as HTMLElement | null; if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) document.execCommand("undo"); else undo(); },
     redo: () => { const a = document.activeElement as HTMLElement | null; if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) document.execCommand("redo"); else redo(); },
     lane: addLane, project: () => setShowProject(true),
-    names: () => setView({ names: !view.names }), sort: sortAll, duplicate,
+    names: () => setView({ names: !view.names }), follow: () => { setView({ follow: !view.follow }); note(view.follow ? "Linked tasks stay where they are" : "Linked tasks now move together"); }, sort: sortAll, duplicate,
     weeks: () => setView({ weeks: !view.weeks }), days: () => setView({ days: !view.days }),
   };
   useEffect(() => {
@@ -334,7 +352,7 @@ export default function App() {
           onDouble={(kind, id) => setEditing({ kind, id })} onAdd={onAdd} view={view} onView={setView} onToggle={toggleLane} onAddTask={addTask} />
       </div>
 
-      {status && <div className="toast">{status}</div>}
+      {status && <div className="toast">{status}{undoable && <button className="toastbtn" onClick={() => { undo(); setStatus(""); }}>Undo</button>}</div>}
 
       {editing && <EditDialog key={editing.id} project={p} kind={editing.kind} id={editing.id} onClose={() => setEditing(null)}
         onSortLane={() => { sortLane(editing.id); setEditing(null); }} onDuplicate={() => { setSelected({ kind: "card", id: editing.id }); const r = duplicateCard(pRef.current, editing.id); if (r.id) { commit(r.project); setSelected({ kind: "card", id: r.id }); } setEditing(null); }}

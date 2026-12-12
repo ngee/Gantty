@@ -11,7 +11,8 @@ A small, fully **offline** desktop app for building **Gantt-style roadmaps**: la
 - **Mouse editing**: drag a bar to move it, drag its ends to resize it, double-click to edit. Colors and optional emoji icons.
 - **Reordering**: drag a task up or down (by its bar or its name pill) to change its row or move it into another section; drag a section header to reorder sections. *Board → Sort Tasks by Start Date* sorts everything, and a section's dialog can sort just that section. Rows and sections glide into place.
 - **Progress handle**: select a task and drag the small triangle under its bar to set the percentage (steps of 5%).
-- **Dependencies**: in a task's dialog, *Starts after* draws an arrow from the other task to this one, also across sections.
+- **Dependencies**: in a task's dialog, *Starts after* draws an arrow from the other task to this one, also across sections. When you move a task, or change its end date, the tasks that start after it follow by the same number of days (switch off with *Board → Move Linked Tasks Together*).
+- **Undo toast**: after a drag, a small message says what changed and offers **Undo** for a few seconds.
 - **Duplicate** a task with `⌘D` (or the *Duplicate* button in its dialog). A small red **Today** label marks the current day.
 - **Name column**: the left column lists the sections and tasks. Hide or show it with the panel icon on the board, the *Board* menu, or `⇧⌘B`; the chart then uses the full width.
 - **Milestones** with an icon and a dashed line down through all lanes.
@@ -71,7 +72,7 @@ The built app is in `src-tauri/target/release/bundle/`. Builds are **not code-si
 - Not notarized: other Macs will warn until you build it yourself or allow it.
 - Month names are English.
 - Tasks keep the order you give them; sorting by start date is a menu command, not automatic.
-- Dependency arrows are drawn for visibility only: moving a task does not move the tasks that start after it.
+- Linked tasks only follow a move or a new end date by the same number of days; they are not re-scheduled around a fixed gap or deadline.
 - With the name column hidden, the project title is not drawn, so it is missing from exports made in that mode.
 
 ## Licence

@@ -269,3 +269,15 @@ export function duplicateCard(p: Project, cardId: string): { project: Project; i
   });
   return { project: id ? { ...p, lanes } : p, id };
 }
+
+/** Ids of all tasks that start after the given task, directly or through a chain of links. */
+export function followersOf(p: Project, id: string): string[] {
+  const all = p.lanes.flatMap((l) => l.cards);
+  const out: string[] = [], seen = new Set<string>([id]);
+  const queue = [id];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const c of all) if (c.after === cur && !seen.has(c.id)) { seen.add(c.id); out.push(c.id); queue.push(c.id); }
+  }
+  return out;
+}
