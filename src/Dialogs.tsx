@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Project, PALETTE, MILESTONE_ICONS, toDay, monthEndDay, createProject, formatEu, parseEu, formatMonthEu, parseMonthEu } from "./model";
 import type { Kind } from "./Board";
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);

@@ -15,6 +15,7 @@ type Props = {
   onBlank: () => void;
   view: View; onView: (v: Partial<View>) => void;
   onToggle: (laneId: string) => void; onAddTask: (laneId: string) => void;
+  compact?: boolean; pageLabel?: string;   // slides: no interface buttons, optional "2 / 3" marker
 };
 
 const FONT = '"SF Pro Display", -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif';
@@ -48,7 +49,7 @@ function fit(label: string, avail: number, size = 13): string {
   return n < 1 ? "" : label.slice(0, n).trimEnd() + "..";
 }
 
-export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd, onBlank, view, onView, onToggle, onAddTask }: Props) {
+export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd, onBlank, view, onView, onToggle, onAddTask, compact = false, pageLabel = "" }: Props) {
   const LEFT = L.left, names = view.names;
   const [tip, setTip] = useState<{ x: number; y: number; w: number; h: number; label: string; color: string; ink: string } | null>(null);
   const months = monthsOf(p);
@@ -62,7 +63,7 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
   );
 
   return (
-    <svg ref={svgRef} width={L.W} height={L.H} xmlns="http://www.w3.org/2000/svg" style={{ display: "block", userSelect: "none", background: "transparent" }}
+    <svg ref={svgRef} width={L.W} height={L.H} viewBox={`0 0 ${L.W} ${L.H}`} xmlns="http://www.w3.org/2000/svg" style={{ display: "block", userSelect: "none", background: "transparent" }}
       onPointerDown={(e) => { if (e.target === e.currentTarget) onBlank(); }}>
       <rect width={L.W} height={L.H} fill="transparent" onPointerDown={onBlank} />
       <defs>
@@ -95,6 +96,7 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
             {text(x + 34, 40, `${on ? "－" : "＋"} ${label}`, 10, { textAnchor: "middle", fontWeight: 600, fill: on ? "#ffffff" : "#4a4a58" })}
           </g>
         );
+        if (compact) return null;
         return <>{pill(12, "Weeks", view.weeks, false, () => onView({ weeks: !view.weeks }))}{pill(86, "Days", view.days && canDays, !canDays, () => onView({ days: !view.days }))}</>;
       })()}
       </>}
@@ -107,11 +109,11 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
         </g>
       ))}
       {/* toggle for the name column, always reachable on the board itself */}
-      <g data-noexport="1" style={{ cursor: "pointer" }} onPointerDown={(e) => e.stopPropagation()} onClick={() => onView({ names: !names })}>
+      {!compact && <g data-noexport="1" style={{ cursor: "pointer" }} onPointerDown={(e) => e.stopPropagation()} onClick={() => onView({ names: !names })}>
         <title>{names ? "Hide the name column" : "Show the name column"}</title>
         <rect x={names ? LEFT - 30 : LEFT + 5} y={6} width={24} height={24} rx={8} fill={names ? "rgba(255,255,255,0.8)" : "#146dd1"} stroke={names ? "rgba(40,40,90,0.25)" : "#146dd1"} />
         <path d={`M${(names ? LEFT - 30 : LEFT + 5) + 6} 12h12v12h-12zM${(names ? LEFT - 30 : LEFT + 5) + 11} 12v12`} fill="none" stroke={names ? "#3a3a48" : "#ffffff"} strokeWidth={1.6} strokeLinejoin="round" />
-      </g>
+      </g>}
       {L.weekH > 0 && (() => {
         const cells = []; let idx = 0;
         for (let d = L.startDay - weekday(L.startDay); d <= L.endDay; d += 7, idx++) {
@@ -180,7 +182,7 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
             {/* section header */}
             <g style={{ cursor: "pointer" }} onPointerDown={(e) => onDown("lane", lane.id, "move", e)} onDoubleClick={() => onDouble("lane", lane.id)}>
               <rect x={0} y={T} width={right} height={HEAD_ROW} fill="transparent" />
-              {(() => { // collapse arrow
+              {!compact && (() => { // collapse arrow
                 const sz = names ? 20 : 14, x = names ? 10 : 2, y = T + (names ? 9 : 12);
                 const d = open ? `M${x + sz * 0.27} ${y + sz * 0.4}l${sz * 0.23} ${sz * 0.23} ${sz * 0.23} ${-sz * 0.23}` : `M${x + sz * 0.4} ${y + sz * 0.25}l${sz * 0.23} ${sz * 0.23} ${-sz * 0.23} ${sz * 0.23}`;
                 return (
@@ -197,11 +199,11 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
                 <title>{`${lane.cards.length} task${lane.cards.length === 1 ? "" : "s"}`}</title>
                 <circle cx={LEFT - 56} cy={T + 19} r={10} fill={tc === "#ffffff" ? "rgba(255,255,255,0.28)" : "rgba(0,0,0,0.12)"} />
                 {text(LEFT - 56, T + 23, String(lane.cards.length), 11, { textAnchor: "middle", fontWeight: 700, fill: tc })}
-                <g data-noexport="1" onPointerDown={(e) => e.stopPropagation()} onClick={() => onAddTask(lane.id)} style={{ cursor: "pointer" }}>
+                {!compact && <g data-noexport="1" onPointerDown={(e) => e.stopPropagation()} onClick={() => onAddTask(lane.id)} style={{ cursor: "pointer" }}>
                   <title>Add a task to this section</title>
                   <circle cx={LEFT - 15} cy={T + 19} r={9} fill="rgba(255,255,255,0.8)" stroke={lane.color} />
                   <path d={`M${LEFT - 19} ${T + 19}h8M${LEFT - 15} ${T + 15}v8`} stroke="#3a3a48" strokeWidth={1.6} strokeLinecap="round" />
-                </g>
+                </g>}
               </>}
               {lane.cards.length > 0 && (() => {
                 const x1 = L.x(Math.min(...starts)), x2 = L.x(Math.max(...ends) + 1), bw = Math.max(x2 - x1, 6);
@@ -271,7 +273,7 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
                 </g>
               );
             })}
-            {open && (
+            {open && !compact && (
               <g data-noexport="1" style={{ cursor: "pointer" }} onPointerDown={(e) => e.stopPropagation()} onClick={() => onAddTask(lane.id)}>
                 <rect x={names ? 14 : LEFT} y={T + HEAD_ROW + lane.cards.length * ROW_H} width={names ? LEFT - 22 : 120} height={ADD_H} rx={8} fill="transparent" />
                 {text(names ? 42 : LEFT + 10, T + HEAD_ROW + lane.cards.length * ROW_H + 17, "+ Add task", 12, { fill: "#6a6a76" })}
@@ -336,6 +338,7 @@ export default function Board({ p, L, selected, svgRef, onDown, onDouble, onAdd,
           {text(px + tw / 2, 12.5, "Today", 10, { textAnchor: "middle", fontWeight: 700, fill: "#ffffff" })}
         </g>);
       })()}
+      {pageLabel && text(L.W - 10, L.H - 8, pageLabel, 11, { textAnchor: "end", fill: "#8a8a96", fontWeight: 600 })}
     </svg>
   );
 }

@@ -21,6 +21,7 @@ A small, fully **offline** desktop app for building **Gantt-style roadmaps**: la
 - **European dates**: dd/mm/yyyy and mm/yyyy everywhere, whatever your system region is.
 - **Undo / redo**, autosave of unsaved work, and restore of your last session.
 - **Export** to PNG or one-page PDF, made locally.
+- **Slides for PowerPoint**: *Slides* in the toolbar (or `⇧⌘C`) copies the chart as a sharp picture sized for a slide (16:9 or A4, 80% of the slide by default). Choose one slide or several: sections are split across slides, the header and name column repeat, and each picture carries its real size so PowerPoint pastes it at the right scale. A preview, *Save PNG* and *Save all* (into a folder) are included.
 - Native menus (File, Edit, Board) with the usual shortcuts, a zoom slider, and a translucent "glass" window on macOS.
 
 ## Privacy
@@ -62,7 +63,8 @@ The built app is in `src-tauri/target/release/bundle/`. Builds are **not code-si
 - `src/model.ts`: project data, dates, validation of loaded files
 - `src/layout.ts`, `src/Board.tsx`: the sections and timeline, drawn as inline SVG (so exports look like the screen)
 - `src/App.tsx`, `src/Dialogs.tsx`: toolbar, dragging, undo, dialogs
-- `src/exporter.ts`: PNG and a small hand-written PDF writer
+- `src/exporter.ts`: PNG (with resolution) and a small hand-written PDF writer
+- `src/slides.ts`, `src/SlideDialog.tsx`: planning and dialog for PowerPoint pictures
 - `src-tauri/src/lib.rs`: dialogs, file access, session, native menus
 - `tests/`: unit tests (`npm test`)
 
@@ -71,6 +73,7 @@ The built app is in `src-tauri/target/release/bundle/`. Builds are **not code-si
 - Windows build is untested, and the translucent window effect is macOS only.
 - Not notarized: other Macs will warn until you build it yourself or allow it.
 - Month names are English.
+- PowerPoint pictures are images, not editable shapes. Splitting by time (one quarter per slide) is not built yet.
 - Tasks keep the order you give them; sorting by start date is a menu command, not automatic.
 - Linked tasks only follow a move or a new end date by the same number of days; they are not re-scheduled around a fixed gap or deadline.
 - With the name column hidden, the project title is not drawn, so it is missing from exports made in that mode.

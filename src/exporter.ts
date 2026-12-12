@@ -34,7 +34,7 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-async function rasterise(svg: SVGSVGElement, scale: number, mime: "image/png" | "image/jpeg") {
+async function toCanvas(svg: SVGSVGElement, scale: number): Promise<HTMLCanvasElement> {
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   clone.querySelectorAll("[data-anim]").forEach((n) => { // animated positions become plain transform attributes
@@ -52,8 +52,44 @@ async function rasterise(svg: SVGSVGElement, scale: number, mime: "image/png" | 
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+async function rasterise(svg: SVGSVGElement, scale: number, mime: "image/png" | "image/jpeg") {
+  const canvas = await toCanvas(svg, scale);
   const b64 = canvas.toDataURL(mime, 0.92).split(",")[1];
   return { b64, width: canvas.width, height: canvas.height };
+}
+
+// ---------- pictures for PowerPoint ----------
+const CRC_TABLE = (() => { const t: number[] = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t.push(c >>> 0); } return t; })();
+export function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** Writes the resolution into a PNG (a pHYs chunk after the header), so that PowerPoint pastes it at its real size. */
+export function setPngDpi(png: Uint8Array, dpi: number): Uint8Array {
+  const sig = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (png.length < 33 || sig.some((v, i) => png[i] !== v)) return png;
+  const ppm = Math.round(dpi / 0.0254);                         // pixels per metre
+  const chunk = new Uint8Array(21);                              // length(4) + "pHYs"(4) + data(9) + crc(4)
+  const dv = new DataView(chunk.buffer);
+  dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4);
+  dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;    // unit: metre
+  dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+  const out = new Uint8Array(png.length + chunk.length);
+  out.set(png.subarray(0, 33), 0); out.set(chunk, 33); out.set(png.subarray(33), 33 + chunk.length);   // IHDR ends at byte 33
+  return out;
+}
+
+/** The board as PNG bytes, `width` pixels wide. */
+export async function renderPng(svg: SVGSVGElement, width: number): Promise<Uint8Array> {
+  const canvas = await toCanvas(svg, width / svg.width.baseVal.value);
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
+  if (!blob) throw new Error("Could not create the picture.");
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 export async function exportPng(svg: SVGSVGElement): Promise<string> {

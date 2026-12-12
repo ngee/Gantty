@@ -8,5 +8,6 @@ export const api = {
   openProject: () => invoke<{ name: string | null; content: string } | null>("open_project"),
   saveProject: (content: string, name: string) => invoke<string | null>("save_project", { content, name }),
   saveProjectAs: (content: string, name: string) => invoke<string | null>("save_project_as", { content, name }),
+  exportFolder: (base: string, datas: string[]) => invoke<string | null>("export_folder", { base, datas }),
   exportFile: (kind: "png" | "pdf", data: string, name: string) => invoke<string | null>("export_file", { kind, data, name }),
 };

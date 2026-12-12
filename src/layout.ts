@@ -17,7 +17,7 @@ export type Layout = {
   x: (day: number) => number;
 };
 
-export function layout(p: Project, ppd: number, view: View = { weeks: false, days: false, names: true, follow: true }): Layout {
+export function layout(p: Project, ppd: number, view: View = { weeks: false, days: false, names: true, follow: true }, compact = false): Layout {
   const LEFT = leftOf(view);
   const startDay = monthStartDay(p.rangeStart), endDay = monthEndDay(p.rangeEnd);
   const days = endDay - startDay + 1;
@@ -29,7 +29,7 @@ export function layout(p: Project, ppd: number, view: View = { weeks: false, day
     const collapsed = l.collapsed === true;
     const rows = new Map<string, number>();
     l.cards.forEach((c, i) => rows.set(c.id, i));
-    const height = HEAD_ROW + (collapsed ? 0 : l.cards.length * ROW_H + ADD_H);
+    const height = HEAD_ROW + (collapsed ? 0 : l.cards.length * ROW_H + (compact ? 0 : ADD_H));
     const box = { id: l.id, top: y, height, collapsed, rows };
     y += height + 6; // small gap between sections
     return box;

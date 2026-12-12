@@ -121,3 +121,9 @@ button.tb.on { background: rgba(20,109,209,.14); color: var(--accent); }
 .rowin { animation: rowin .24s ease; }
 .toast { display: inline-flex; align-items: center; gap: 12px; }
 .toastbtn { padding: 2px 12px; font-size: 12.5px; font-weight: 700; color: var(--accent); border-color: transparent; background: rgba(20,109,209,.12); }
+
+/* slide preview in the PowerPoint dialog */
+.pptslide { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pptbox { max-width: 100%; }
+.pptbox svg { width: 100%; height: auto; display: block; }
+.dialog:has(.pptslide) { width: min(760px, 96vw); }

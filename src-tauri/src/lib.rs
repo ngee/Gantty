@@ -192,6 +192,44 @@ async fn export_file(app: AppHandle, kind: String, data: String, name: String) -
     Ok(path.file_name().map(|n| n.to_string_lossy().to_string()))
 }
 
+/// Saves several PNG pictures (slides) into a folder chosen in a dialog. Existing files are never overwritten.
+#[tauri::command]
+async fn export_folder(app: AppHandle, base: String, datas: Vec<String>) -> Result<Option<String>, String> {
+    if datas.is_empty() || datas.len() > 60 {
+        return Err("Nothing to export.".into());
+    }
+    let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let dir = picked.into_path().map_err(|e| e.to_string())?;
+    let stem = safe_name(&base, "png");
+    let stem = stem.trim_end_matches(".png").to_string();
+    let mut total = 0usize;
+    let mut decoded = Vec::new();
+    for d in &datas {
+        if d.len() > MAX_EXPORT * 4 / 3 + 16 {
+            return Err("Export too large.".into());
+        }
+        let bytes = base64::engine::general_purpose::STANDARD.decode(d).map_err(|e| e.to_string())?;
+        total += bytes.len();
+        if total > MAX_EXPORT * 2 {
+            return Err("Export too large.".into());
+        }
+        decoded.push(bytes);
+    }
+    for (i, bytes) in decoded.iter().enumerate() {
+        let mut n = 0;
+        let path = loop {
+            let name = if n == 0 { format!("{stem} {:02}.png", i + 1) } else { format!("{stem} {:02} ({n}).png", i + 1) };
+            let p = dir.join(name);
+            if !p.exists() { break p; }
+            n += 1;
+        };
+        write_atomic(&path, bytes)?;
+    }
+    Ok(dir.file_name().map(|n| n.to_string_lossy().to_string()))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// Native menus (macOS menu bar / Windows window menu). Each custom item just tells the web view which action to run.
 fn build_menu(app: &mut tauri::App) -> tauri::Result<()> {
@@ -210,7 +248,8 @@ fn build_menu(app: &mut tauri::App) -> tauri::Result<()> {
         .item(&item("save_as", "Save As…", Some("CmdOrCtrl+Shift+S"))?)
         .separator()
         .item(&item("export_png", "Export as PNG…", Some("CmdOrCtrl+E"))?)
-        .item(&item("export_pdf", "Export as PDF…", Some("CmdOrCtrl+Shift+E"))?);
+        .item(&item("export_pdf", "Export as PDF…", Some("CmdOrCtrl+Shift+E"))?)
+        .item(&item("slides", "Copy for PowerPoint…", Some("CmdOrCtrl+Shift+C"))?);
     #[cfg(not(target_os = "macos"))]
     let file = file.separator().quit();
     let file = file.build()?;
@@ -255,7 +294,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            load_session, autosave, new_project, open_project, save_project, save_project_as, export_file
+            load_session, autosave, new_project, open_project, save_project, save_project_as, export_file, export_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running Gantty");

@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { setPngDpi, crc32 } from "../src/exporter.ts";
+import { planSlides } from "../src/slides.ts";
+import { layout } from "../src/layout.ts";
 import { toDay, fromDay, monthEndDay, monthsOf, stack, parseProject, sampleProject, rangeDays, mix, textOn, blankProject, createProject, followersOf, moveCard, moveLane, sortCards, duplicateCard, isoWeek, weekday, formatEu, parseEu, formatMonthEu, parseMonthEu } from "../src/model.ts";
 import { buildPdf } from "../src/exporter.ts";
 
@@ -164,4 +167,51 @@ test("followers are found through chains and cycles do not hang", () => {
   assert.deepEqual(followersOf(p, "d"), []);
   p.lanes[0].cards[0].after = "d";                     // a deliberate loop a -> b -> c -> d -> a
   assert.equal(followersOf(p, "a").length, 3);
+});
+
+const VIEW = { weeks: false, days: false, names: true, follow: true };
+test("one-fit plan keeps everything on one slide and never exceeds the box", () => {
+  const p = sampleProject(2026);
+  const plan = planSlides(p, VIEW, { format: "16:9", share: 0.8, mode: "fit", textPt: 10 });
+  assert.equal(plan.pages.length, 1);
+  assert.ok(plan.picH[0] <= plan.boxH + 1e-6);
+  assert.ok(plan.textPt <= 10 + 1e-6);
+  assert.ok(Math.abs(plan.pages[0].units.w * plan.ipu - plan.boxW) < 0.01);   // picture is exactly the box width
+  assert.equal(plan.pages[0].project.lanes.reduce((a, l) => a + l.cards.length, 0), p.lanes.reduce((a, l) => a + l.cards.length, 0));
+});
+test("split plan keeps the text size, uses every task once and every slide fits", () => {
+  const p = sampleProject(2026);
+  const total = p.lanes.reduce((a, l) => a + l.cards.length, 0);
+  for (const format of ["16:9", "A4"] as const) {
+    const plan = planSlides(p, VIEW, { format, share: 0.8, mode: "split", textPt: 10 });
+    assert.ok(plan.pages.length > 1);
+    assert.ok(Math.abs(plan.textPt - 10) < 1e-6);
+    const ids = plan.pages.flatMap((pg) => pg.project.lanes.flatMap((l) => l.cards.map((c) => c.id)));
+    assert.equal(ids.length, total); assert.equal(new Set(ids).size, total);
+    plan.picH.forEach((h) => assert.ok(h <= plan.boxH + 1e-6, `slide too tall: ${h} > ${plan.boxH}`));
+    plan.pages.forEach((pg) => assert.equal(pg.units.h, layout(pg.project, pg.ppd, VIEW, true).H));
+    assert.deepEqual(plan.pages.map((pg) => pg.label), plan.pages.map((_, i) => `${i + 1} / ${plan.pages.length}`));
+  }
+});
+test("a section that is too long for one slide is continued on the next", () => {
+  const p: any = sampleProject(2026);
+  p.lanes = [{ ...p.lanes[0], cards: Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, title: `t${i}`, start: "2026-01-05", end: "2026-01-20" })) }];
+  const plan = planSlides(p, VIEW, { format: "16:9", share: 0.8, mode: "split", textPt: 10 });
+  assert.ok(plan.pages.length >= 3);
+  assert.equal(plan.pages.flatMap((pg) => pg.project.lanes.flatMap((l) => l.cards)).length, 40);
+  assert.ok(plan.pages[1].project.lanes[0].name.endsWith("(cont.)"));
+  assert.equal(planSlides({ ...p, lanes: [] }, VIEW, { format: "A4", share: 0.8, mode: "split", textPt: 10 }).pages.length, 1);
+});
+
+test("PNG resolution chunk is valid and sits right after the header", () => {
+  const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+  const out = setPngDpi(png, 288);
+  assert.equal(out.length, png.length + 21);
+  const dv = new DataView(out.buffer);
+  assert.equal(String.fromCharCode(...out.subarray(37, 41)), "pHYs");
+  assert.equal(dv.getUint32(41), Math.round(288 / 0.0254));          // ~11339 pixels per metre
+  assert.equal(dv.getUint32(50), crc32(out.subarray(37, 50)));        // checksum matches
+  assert.deepEqual([...out.subarray(0, 33)], [...png.subarray(0, 33)]);
+  assert.deepEqual([...out.subarray(54)], [...png.subarray(33)]);
+  assert.equal(setPngDpi(new Uint8Array([1, 2, 3]), 96).length, 3);   // not a PNG: untouched
 });

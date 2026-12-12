@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Board, { type Kind, type Mode, type Selection } from "./Board";
 import { EditDialog, ProjectDialog, ConfirmDialog, NewProjectDialog, type Patch } from "./Dialogs";
+import SlideDialog from "./SlideDialog";
 import { layout, leftOf, HEAD_ROW, ROW_H, type View } from "./layout";
 import { Project, Card, Milestone, Lane, PALETTE, addDays, fromDay, parseProject, sampleProject, followersOf, moveCard, moveLane, sortCards, duplicateCard, toDay, todayIso, uid } from "./model";
 import { api } from "./api";
@@ -39,7 +40,7 @@ const ic = {
   spark: svg("M8 2l1.4 3.6L13 7l-3.6 1.4L8 12l-1.4-3.6L3 7l3.6-1.4z"), save: svg("M3 3h8l2 2v8H3zM5.5 3v3.5h4V3M5.5 13V9.5h5V13"),
   undo: svg("M6 4L3 7l3 3M3 7h6a4 4 0 0 1 0 6H7"), redo: svg("M10 4l3 3-3 3M13 7H7a4 4 0 0 0 0 6h2"),
   gear: svg("M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"),
-  panel: svg("M2.5 3h11v10h-11zM6.5 3v10"), zoom: svg("M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5L14 14"), down: svg("M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"),
+  slides: svg("M2 3h12v8H2zM5.5 14h5M8 11v3"), panel: svg("M2.5 3h11v10h-11zM6.5 3v10"), zoom: svg("M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.5 10.5L14 14"), down: svg("M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"),
 };
 const isTauri = "__TAURI_INTERNALS__" in window;
 const isMac = /Mac/i.test(navigator.platform);
@@ -65,6 +66,7 @@ export default function App() {
   const [confirm, setConfirm] = useState<null | { title: string; text: string; actions: { label: string; kind?: "primary" | "danger"; run: () => void }[] }>(null);
   const [avail, setAvail] = useState(1000);
   const [ready, setReady] = useState(false);
+  const [showSlides, setShowSlides] = useState(false);
   const toolbarRef = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -286,6 +288,7 @@ export default function App() {
     undo: () => { const a = document.activeElement as HTMLElement | null; if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) document.execCommand("undo"); else undo(); },
     redo: () => { const a = document.activeElement as HTMLElement | null; if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) document.execCommand("redo"); else redo(); },
     lane: addLane, project: () => setShowProject(true),
+    slides: () => setShowSlides(true),
     names: () => setView({ names: !view.names }), follow: () => { setView({ follow: !view.follow }); note(view.follow ? "Linked tasks stay where they are" : "Linked tasks now move together"); }, sort: sortAll, duplicate,
     weeks: () => setView({ weeks: !view.weeks }), days: () => setView({ days: !view.days }),
   };
@@ -293,11 +296,11 @@ export default function App() {
     if (!isTauri) return;
     let off: (() => void) | undefined, gone = false;
     import("@tauri-apps/api/event").then(({ listen }) => listen<string>("menu", (e) => {
-      if (editing || showProject || showNew || confirm) return;             // no menu actions behind an open dialog
+      if (editing || showProject || showNew || confirm || showSlides) return;             // no menu actions behind an open dialog
       menuActions.current[e.payload]?.();
     })).then((u) => { if (gone) u(); else off = u; });
     return () => { gone = true; off?.(); };
-  }, [editing, showProject, showNew, confirm]);
+  }, [editing, showProject, showNew, confirm, showSlides]);
 
   // ----- keyboard -----
   useEffect(() => {
@@ -342,6 +345,7 @@ export default function App() {
         <span className="grow" data-tauri-drag-region />
         <span className={`file ${dirty ? "dirty" : ""}`} data-tauri-drag-region title={fileName ? `File: ${fileName}` : "Not saved to a file yet"}><b />{dirty ? "Unsaved" : fileName ? "Saved" : "Not saved"}</span>
         <div className="bar">
+          <button className="tb" onClick={() => setShowSlides(true)} title="Copy the chart for PowerPoint, on one slide or several">{ic.slides}Slides</button>
           <button className="tb" onClick={() => doExport("png")}>{ic.down}PNG</button>
           <button className="tb" onClick={() => doExport("pdf")}>{ic.down}PDF</button>
         </div>
@@ -363,6 +367,7 @@ export default function App() {
         onMoveLane={(d) => moveLane(editing.id, d)} />}
       {showNew && <NewProjectDialog onClose={() => setShowNew(false)} onCreate={createNew} />}
       {showProject && <ProjectDialog project={p} onClose={() => setShowProject(false)} onSave={(next) => { commit(next); setShowProject(false); }} />}
+      {showSlides && <SlideDialog project={p} view={view} onClose={() => setShowSlides(false)} note={note} />}
       {confirm && <ConfirmDialog {...confirm} onClose={() => setConfirm(null)} />}
     </div>
   );
