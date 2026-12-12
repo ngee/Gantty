@@ -1,0 +1,78 @@
+# Gantty
+
+A small, fully **offline** desktop app for building **Gantt-style roadmaps**: lanes, cards, milestones and a flexible timeline. Everything is drawn and edited with the mouse, saved to a plain `.json` file, and exported as **PNG** or **PDF**.
+
+<p align="center"><img src="icon-src/icon.svg" width="96" alt="Gantty icon"></p>
+
+## Features
+
+- **Lanes and cards**: drag a card to move it, drag its edges to resize it, double-click to edit, double-click an empty spot to add one. Colors, optional emoji icons, automatic stacking of overlapping cards.
+- **Milestones** with an icon and a dashed line down through all lanes.
+- **Flexible range**: pick any period (up to 10 years). Optional **Weeks** (ISO week numbers) and **Days** rows with weekend shading and a red *today* line, toggled with the `+` pills in the top-left corner.
+- **New project wizard**: name, period, milestones and lanes in one dialog. **Example** loads a full sample chart.
+- **European dates**: dd/mm/yyyy and mm/yyyy everywhere, whatever your system region is.
+- **Undo / redo**, autosave of unsaved work, and restore of your last session.
+- **Export** to PNG or one-page PDF, made locally.
+- Native menus (File, Edit, Board) with the usual shortcuts, a zoom slider, and a translucent "glass" window on macOS.
+
+## Privacy
+
+Gantty has no server, no account, no analytics and **no network access at all**: the web view is not allowed to connect to the internet. Your projects are plain `.json` files that you choose where to save. The web view never gets file paths; Rust shows the open and save dialogs itself, and files are written atomically so a crash cannot leave a half-written file.
+
+One thing to know: while you work, an **unsaved draft** is kept as plain text in the app's config folder, so it can be restored after a restart. It is removed when you save or start a new project.
+
+## Build from source
+
+Requirements: Node.js 22+, Rust (via rustup), and on macOS the Xcode command line tools.
+
+```bash
+npm install
+npm run tauri -- dev                      # run in development
+npm run tauri -- build --bundles app      # build the app (macOS)
+npm test                                  # unit tests
+```
+
+The built app is in `src-tauri/target/release/bundle/`. Builds are **not code-signed** by default; on macOS right-click the app, choose **Open**, and confirm. If you have an Apple Development or Developer ID certificate, build with `APPLE_SIGNING_IDENTITY="<certificate name or hash>"` set in your environment (never commit it).
+
+## Shortcuts
+
+| Action | macOS | Windows |
+|---|---|---|
+| New / Open / Save | ⌘N / ⌘O / ⌘S | Ctrl+N / O / S |
+| Save as | ⇧⌘S | Ctrl+Shift+S |
+| Export PNG / PDF | ⌘E / ⇧⌘E | Ctrl+E / Ctrl+Shift+E |
+| Undo / Redo | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Shift+Z |
+| Add lane | ⇧⌘L | Ctrl+Shift+L |
+| Weeks / Days | ⇧⌘W / ⇧⌘D | Ctrl+Shift+W / D |
+| Delete selection | ⌫ | Delete |
+
+## Project layout
+
+- `src/model.ts`: project data, dates, validation of loaded files
+- `src/layout.ts`, `src/Board.tsx`: the timeline, drawn as inline SVG (so exports look like the screen)
+- `src/App.tsx`, `src/Dialogs.tsx`: toolbar, dragging, undo, dialogs
+- `src/exporter.ts`: PNG and a small hand-written PDF writer
+- `src-tauri/src/lib.rs`: dialogs, file access, session, native menus
+- `tests/`: unit tests (`npm test`)
+
+## Known limitations
+
+- Windows build is untested, and the translucent window effect is macOS only.
+- Not notarized: other Macs will warn until you build it yourself or allow it.
+- Month names are English.
+
+## Licence
+
+MIT, see `LICENSE`.
+
+---
+
+Enjoy, and may your roadmaps always be on time!
+
+```
+  ┌──────────────────────┐
+  │ ▇▇▇▇▇       ▇▇▇      │  Gantty
+  │    ▇▇▇▇▇▇     ▇▇▇▇▇  │
+  └──────────▲───────────┘
+          today
+```

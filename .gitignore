@@ -1,0 +1,9 @@
+node_modules/
+dist/
+target/
+.env
+.env.*
+.DS_Store
+screenshot*
+Screenshot*
+src-tauri/gen/

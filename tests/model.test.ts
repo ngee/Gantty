@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { toDay, fromDay, monthEndDay, monthsOf, stack, parseProject, sampleProject, rangeDays, mix, textOn, blankProject, createProject, isoWeek, weekday, formatEu, parseEu, formatMonthEu, parseMonthEu } from "../src/model.ts";
+import { buildPdf } from "../src/exporter.ts";
+
+test("date round trip and month ends", () => {
+  assert.equal(fromDay(toDay("2026-03-05")), "2026-03-05");
+  assert.equal(fromDay(monthEndDay("2026-02")), "2026-02-28");
+  assert.equal(fromDay(monthEndDay("2028-02")), "2028-02-29");
+  assert.equal(fromDay(monthEndDay("2026-12")), "2026-12-31");
+  assert.equal(toDay("2026-01-02") - toDay("2026-01-01"), 1);
+});
+test("months and range", () => {
+  const m = monthsOf({ rangeStart: "2026-11", rangeEnd: "2027-02" });
+  assert.deepEqual(m.map((x) => x.label), ["Nov 26", "Dec", "Jan 27", "Feb"]);
+  assert.equal(rangeDays({ rangeStart: "2026-01", rangeEnd: "2026-12" }), 365);
+});
+test("stacking never overlaps", () => {
+  const cards = [
+    { id: "a", start: "2026-01-01", end: "2026-01-10" }, { id: "b", start: "2026-01-05", end: "2026-01-15" },
+    { id: "c", start: "2026-01-12", end: "2026-01-20" }, { id: "d", start: "2026-01-02", end: "2026-01-03" },
+  ];
+  const rows = stack(cards);
+  for (const x of cards) for (const y of cards) {
+    if (x.id < y.id && rows.get(x.id) === rows.get(y.id)) assert.ok(toDay(x.end) < toDay(y.start) || toDay(y.end) < toDay(x.start), `${x.id}/${y.id}`);
+  }
+  assert.equal(rows.get("c"), 0); // fits in the first row after a ends
+});
+test("sample project survives a save/load round trip", () => {
+  const p = sampleProject(2026);
+  assert.deepEqual(parseProject(JSON.stringify(p)), p);
+});
+test("invalid files are rejected or sanitised", () => {
+  assert.throws(() => parseProject("nope"));
+  assert.throws(() => parseProject(JSON.stringify({ version: 2 })));
+  assert.throws(() => parseProject(JSON.stringify({ version: 1, rangeStart: "2026-12", rangeEnd: "2026-01" })));
+  assert.throws(() => parseProject(JSON.stringify({ version: 1, rangeStart: "2000-01", rangeEnd: "2099-12" })));
+  const p = parseProject(JSON.stringify({ version: 1, rangeStart: "2026-01", rangeEnd: "2026-12",
+    lanes: [{ name: "x".repeat(500), color: "red;evil", cards: [{ title: "t", start: "2026-02-30", end: "2026-03-01" }, { title: "ok", start: "2026-03-05", end: "2026-03-01" }] }] }));
+  assert.equal(p.lanes[0].name.length, 40);
+  assert.equal(p.lanes[0].color, "#146dd1");
+  assert.equal(p.lanes[0].cards.length, 1);        // impossible date dropped
+  assert.equal(p.lanes[0].cards[0].end, "2026-03-05"); // end before start fixed
+});
+test("colour helpers", () => {
+  assert.equal(mix("#000000", "#ffffff", 0.5), "#808080");
+  assert.equal(textOn("#f2c94c"), "#202024");
+  assert.equal(textOn("#202020"), "#ffffff");
+});
+test("pdf has a valid structure", () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const pdf = buildPdf(jpeg, 200, 100);
+  const text = new TextDecoder("latin1").decode(pdf);
+  assert.ok(text.startsWith("%PDF-1.4") && text.trimEnd().endsWith("%%EOF"));
+  const xref = Number(/startxref\n(\d+)/.exec(text)![1]);
+  assert.equal(text.slice(xref, xref + 4), "xref");
+  const offs = [...text.slice(xref).matchAll(/(\d{10}) 00000 n/g)].map((m) => Number(m[1]));
+  offs.forEach((o, i) => assert.ok(text.slice(o).startsWith(`${i + 1} 0 obj`), `object ${i + 1}`));
+});
+
+test("a new project is empty but ready to use", () => {
+  const b = blankProject(2026);
+  assert.equal(b.lanes.length, 3);
+  assert.ok(b.lanes.every((l) => l.cards.length === 0));
+  assert.equal(b.milestones.length, 0);
+  assert.deepEqual(parseProject(JSON.stringify(b)), b);
+});
+
+test("the new-project wizard result", () => {
+  const p = createProject({ name: "  Relaunch ", rangeStart: "2026-03", rangeEnd: "2026-09",
+    milestones: [{ label: "Launch", date: "2026-06-01" }, { label: "no date", date: "" }], lanes: [" A ", "", "B"] });
+  assert.equal(p.name, "Relaunch");
+  assert.equal(p.milestones.length, 1);
+  assert.deepEqual(p.lanes.map((l) => l.name), ["A", "B"]);
+  assert.deepEqual(parseProject(JSON.stringify(p)), p);
+});
+test("old files that still contain sprints load without them", () => {
+  const old = { version: 1, rangeStart: "2026-01", rangeEnd: "2026-12", sprintsVisible: true, sprints: [{ id: "s", label: "1", start: "2026-01-05", end: "2026-01-18" }], lanes: [] };
+  const p: any = parseProject(JSON.stringify(old));
+  assert.equal(p.sprints, undefined);
+  assert.equal(p.lanes.length, 0);
+});
+
+test("weekdays and ISO weeks", () => {
+  assert.equal(weekday(toDay("2026-01-05")), 0);   // Monday
+  assert.equal(weekday(toDay("2026-01-04")), 6);   // Sunday
+  assert.equal(isoWeek(toDay("2026-01-01")), 1);
+  assert.equal(isoWeek(toDay("2026-01-05")), 2);
+  assert.equal(isoWeek(toDay("2025-12-29")), 1);   // belongs to week 1 of 2026
+  assert.equal(isoWeek(toDay("2021-01-03")), 53);  // belongs to the last week of 2020
+  assert.equal(isoWeek(toDay("2026-12-31")), 53);
+});
+
+test("european date format", () => {
+  assert.equal(formatEu("2026-03-05"), "05/03/2026");
+  assert.equal(parseEu("05/03/2026"), "2026-03-05");
+  assert.equal(parseEu("5.3.2026"), "2026-03-05");
+  assert.equal(parseEu("31/02/2026"), null);      // no such day
+  assert.equal(parseEu("03/05/26"), null);        // year must have 4 digits
+  assert.equal(parseEu("2026-03-05"), null);      // ISO is not accepted as typed input
+  assert.equal(formatMonthEu("2026-03"), "03/2026");
+  assert.equal(parseMonthEu("3/2026"), "2026-03");
+  assert.equal(parseMonthEu("13/2026"), null);
+  assert.equal(formatEu(""), "");
+});
