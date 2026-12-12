@@ -219,13 +219,21 @@ async fn export_folder(app: AppHandle, base: String, datas: Vec<String>) -> Resu
     }
     for (i, bytes) in decoded.iter().enumerate() {
         let mut n = 0;
-        let path = loop {
+        loop {
             let name = if n == 0 { format!("{stem} {:02}.png", i + 1) } else { format!("{stem} {:02} ({n}).png", i + 1) };
-            let p = dir.join(name);
-            if !p.exists() { break p; }
-            n += 1;
-        };
-        write_atomic(&path, bytes)?;
+            // create_new fails if the file exists, so the check and the creation are one step (no race, never overwrites).
+            match fs::OpenOptions::new().write(true).create_new(true).open(dir.join(name)) {
+                Ok(mut f) => {
+                    use std::io::Write;
+                    if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) {
+                        return Err(format!("Could not write the file: {e}"));
+                    }
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+                Err(e) => return Err(format!("Could not write the file: {e}")),
+            }
+        }
     }
     Ok(dir.file_name().map(|n| n.to_string_lossy().to_string()))
 }
