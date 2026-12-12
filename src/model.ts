@@ -1,5 +1,5 @@
 // Data model and date helpers. Dates are ISO strings (YYYY-MM-DD); all maths uses whole UTC days.
-export type Card = { id: string; title: string; start: string; end: string; icon?: string; color?: string; progress?: number };
+export type Card = { id: string; title: string; start: string; end: string; icon?: string; color?: string; progress?: number; after?: string };
 export type Lane = { id: string; name: string; icon: string; color: string; cards: Card[]; collapsed?: boolean };
 export type Milestone = { id: string; label: string; date: string; icon: string };
 export type Project = {
@@ -107,10 +107,13 @@ export function parseProject(text: string): Project {
       const d = span(c?.start, c?.end);
       if (d) lane.cards.push({ id: str(c.id, 24, uid()), title: str(c.title, 120), start: d[0], end: d[1],
         ...(c.icon ? { icon: str(c.icon, 8) } : {}), ...(HEX.test(c.color ?? "") ? { color: c.color } : {}),
-        ...(Number(c.progress) > 0 ? { progress: Math.min(100, Math.round(Number(c.progress))) } : {}) });
+        ...(Number(c.progress) > 0 ? { progress: Math.min(100, Math.round(Number(c.progress))) } : {}),
+        ...(typeof c.after === "string" && c.after ? { after: str(c.after, 24) } : {}) });
     }
     p.lanes.push(lane);
   }
+  const ids = new Set(p.lanes.flatMap((l) => l.cards.map((c) => c.id)));
+  for (const l of p.lanes) for (const c of l.cards) if (c.after && (c.after === c.id || !ids.has(c.after))) delete c.after; // no dangling or self links
   return p;
 }
 
@@ -152,6 +155,10 @@ export function sampleProject(year = new Date().getFullYear()): Project {
         card("Analytics review", d(10, 12), d(11, 20), undefined, TEAL) ] },
     ],
   };
+  // demo links (arrows): each task starts after another one
+  const find = (t: string) => proj.lanes.flatMap((l) => l.cards).find((c) => c.title === t)!;
+  for (const [a, b] of [["Research", "Wireframes"], ["Copywriting", "Translations"], ["Usability test", "Design polish"],
+    ["Teaser campaign", "Launch event"], ["Launch event", "Newsletter"], ["Release", "Launch event"]]) find(b).after = find(a).id;
   // demo progress: finished tasks are 100%, running ones partly done, future ones untouched
   const today = toDay(todayIso());
   for (const l of proj.lanes) for (const c of l.cards) {
@@ -214,4 +221,51 @@ export function parseMonthEu(text: string): string | null {
   if (!m) return null;
   const mo = Number(m[1]);
   return mo >= 1 && mo <= 12 ? `${m[2]}-${String(mo).padStart(2, "0")}` : null;
+}
+
+// ---------- reordering, sorting, duplicating (pure functions, used by the app and tested) ----------
+
+/** Moves a card into a lane at an insert position ("before row k", counted in the original lane). */
+export function moveCard(p: Project, cardId: string, laneId: string, k: number): Project {
+  let card: Card | undefined, from = -1, fromLane = "";
+  for (const l of p.lanes) { const i = l.cards.findIndex((c) => c.id === cardId); if (i >= 0) { card = l.cards[i]; from = i; fromLane = l.id; } }
+  if (!card || !p.lanes.some((l) => l.id === laneId)) return p;
+  const lanes = p.lanes.map((l) => ({ ...l, cards: l.cards.filter((c) => c.id !== cardId) }));
+  const t = lanes.find((l) => l.id === laneId)!;
+  let pos = Math.max(0, Math.min(k, t.cards.length + (fromLane === laneId ? 1 : 0)));
+  if (fromLane === laneId && from < pos) pos -= 1;
+  t.cards.splice(Math.min(pos, t.cards.length), 0, card);
+  return { ...p, lanes };
+}
+
+/** Moves a lane to an insert position ("before lane k", counted in the original order). */
+export function moveLane(p: Project, laneId: string, k: number): Project {
+  const from = p.lanes.findIndex((l) => l.id === laneId);
+  if (from < 0) return p;
+  const lanes = p.lanes.filter((l) => l.id !== laneId);
+  let pos = Math.max(0, Math.min(k, p.lanes.length));
+  if (from < pos) pos -= 1;
+  lanes.splice(pos, 0, p.lanes[from]);
+  return { ...p, lanes };
+}
+
+/** Sorts the cards of one lane (or of all lanes) by start date, then end date; the sort is stable. */
+export function sortCards(p: Project, laneId?: string): Project {
+  const byDate = (a: Card, b: Card) => toDay(a.start) - toDay(b.start) || toDay(a.end) - toDay(b.end);
+  return { ...p, lanes: p.lanes.map((l) => (laneId && l.id !== laneId ? l : { ...l, cards: [...l.cards].sort(byDate) })) };
+}
+
+/** Copies a card right below the original; returns the new project and the new card's id. */
+export function duplicateCard(p: Project, cardId: string): { project: Project; id: string | null } {
+  let id: string | null = null;
+  const lanes = p.lanes.map((l) => {
+    const i = l.cards.findIndex((c) => c.id === cardId);
+    if (i < 0) return l;
+    id = uid();
+    const copy: Card = { ...l.cards[i], id, title: `${l.cards[i].title} (copy)`.slice(0, 120) };
+    delete copy.after;
+    const cards = [...l.cards]; cards.splice(i + 1, 0, copy);
+    return { ...l, cards };
+  });
+  return { project: id ? { ...p, lanes } : p, id };
 }

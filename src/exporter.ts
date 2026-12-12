@@ -37,6 +37,11 @@ export function toBase64(bytes: Uint8Array): string {
 async function rasterise(svg: SVGSVGElement, scale: number, mime: "image/png" | "image/jpeg") {
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  clone.querySelectorAll("[data-anim]").forEach((n) => { // animated positions become plain transform attributes
+    const el = n as SVGElement, m = /translateY\((-?[\d.]+)px\)/.exec(el.getAttribute("style") ?? "");
+    if (m) el.setAttribute("transform", `translate(0 ${m[1]})`);
+    el.removeAttribute("style");
+  });
   clone.querySelectorAll("[data-noexport]").forEach((n) => n.remove()); // interface buttons are not part of the picture
   const w = svg.width.baseVal.value, h = svg.height.baseVal.value;
   const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(clone));

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toDay, fromDay, monthEndDay, monthsOf, stack, parseProject, sampleProject, rangeDays, mix, textOn, blankProject, createProject, isoWeek, weekday, formatEu, parseEu, formatMonthEu, parseMonthEu } from "../src/model.ts";
+import { toDay, fromDay, monthEndDay, monthsOf, stack, parseProject, sampleProject, rangeDays, mix, textOn, blankProject, createProject, moveCard, moveLane, sortCards, duplicateCard, isoWeek, weekday, formatEu, parseEu, formatMonthEu, parseMonthEu } from "../src/model.ts";
 import { buildPdf } from "../src/exporter.ts";
 
 test("date round trip and month ends", () => {
@@ -121,4 +121,38 @@ test("task progress is kept, clamped and optional", () => {
   assert.equal(q.lanes[0].cards[0].progress, 60);
   assert.equal(q.lanes[0].cards[1].progress, 100);
   assert.equal(q.lanes[0].cards[2].progress, undefined);
+});
+
+const names = (p: any, i: number) => p.lanes[i].cards.map((c: any) => c.title).join(",");
+const mini = () => {
+  const c = (id: string, title: string, start: string) => ({ id, title, start, end: start });
+  return { version: 1 as const, name: "t", rangeStart: "2026-01", rangeEnd: "2026-12", milestones: [], lanes: [
+    { id: "L1", name: "A", icon: "", color: "#146dd1", cards: [c("a", "a", "2026-03-01"), c("b", "b", "2026-01-01"), c("c", "c", "2026-02-01")] },
+    { id: "L2", name: "B", icon: "", color: "#38a86f", cards: [c("d", "d", "2026-05-01")] },
+  ] };
+};
+test("moving cards inside and between lanes", () => {
+  assert.equal(names(moveCard(mini(), "a", "L1", 3), 0), "b,c,a");       // to the end
+  assert.equal(names(moveCard(mini(), "c", "L1", 0), 0), "c,a,b");       // to the top
+  assert.equal(names(moveCard(mini(), "a", "L1", 1), 0), "a,b,c");       // dropped in place: unchanged
+  const q = moveCard(mini(), "b", "L2", 0);
+  assert.equal(names(q, 0), "a,c"); assert.equal(names(q, 1), "b,d");
+  assert.equal(names(moveCard(mini(), "zzz", "L1", 0), 0), "a,b,c");     // unknown card: unchanged
+});
+test("moving, sorting and duplicating", () => {
+  assert.deepEqual(moveLane(mini(), "L1", 2).lanes.map((l) => l.id), ["L2", "L1"]);
+  assert.deepEqual(moveLane(mini(), "L2", 0).lanes.map((l) => l.id), ["L2", "L1"]);
+  assert.deepEqual(moveLane(mini(), "L1", 1).lanes.map((l) => l.id), ["L1", "L2"]);
+  assert.equal(names(sortCards(mini()), 0), "b,c,a");
+  assert.equal(names(sortCards(mini(), "L2"), 0), "a,b,c");              // other lanes untouched
+  const d = duplicateCard(mini(), "b");
+  assert.equal(names(d.project, 0), "a,b,b (copy),c");
+  assert.ok(d.id && d.project.lanes[0].cards[2].id === d.id);
+});
+test("task links to a predecessor; dangling links are dropped", () => {
+  const p: any = mini(); p.lanes[0].cards[1].after = "a"; p.lanes[0].cards[2].after = "ghost"; p.lanes[0].cards[0].after = "a";
+  const q = parseProject(JSON.stringify(p));
+  assert.equal(q.lanes[0].cards[1].after, "a");
+  assert.equal(q.lanes[0].cards[2].after, undefined);   // points to a missing task
+  assert.equal(q.lanes[0].cards[0].after, undefined);   // points to itself
 });

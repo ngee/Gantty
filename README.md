@@ -8,7 +8,11 @@ A small, fully **offline** desktop app for building **Gantt-style roadmaps**: la
 
 - **Sections with tasks**: a classic task list. Each section (lane) has a header with a task count and a summary bar, and one row per task with the task name in white inside its bar. Collapse a section with its arrow; add tasks with the `+` button, the *+ Add task* row, or a double-click on a row.
 - **Progress**: give a task a percentage in its edit dialog. The bar is solid up to that point and pale after it; a section's summary bar shows the average. Bars without progress fade from a light tint to the full color.
-- **Mouse editing**: drag a bar to move it (drop it on another section to move the task), drag its ends to resize it, double-click to edit. Colors and optional emoji icons.
+- **Mouse editing**: drag a bar to move it, drag its ends to resize it, double-click to edit. Colors and optional emoji icons.
+- **Reordering**: drag a task up or down (by its bar or its name pill) to change its row or move it into another section; drag a section header to reorder sections. *Board → Sort Tasks by Start Date* sorts everything, and a section's dialog can sort just that section. Rows and sections glide into place.
+- **Progress handle**: select a task and drag the small triangle under its bar to set the percentage (steps of 5%).
+- **Dependencies**: in a task's dialog, *Starts after* draws an arrow from the other task to this one, also across sections.
+- **Duplicate** a task with `⌘D` (or the *Duplicate* button in its dialog). A small red **Today** label marks the current day.
 - **Name column**: the left column lists the sections and tasks. Hide or show it with the panel icon on the board, the *Board* menu, or `⇧⌘B`; the chart then uses the full width.
 - **Milestones** with an icon and a dashed line down through all lanes.
 - **Flexible range**: pick any period (up to 10 years). Optional **Weeks** (ISO week numbers) and **Days** rows with weekend shading and a red *today* line, toggled with the `+` pills in the top-left corner.
@@ -48,6 +52,8 @@ The built app is in `src-tauri/target/release/bundle/`. Builds are **not code-si
 | Add lane | ⇧⌘L | Ctrl+Shift+L |
 | Weeks / Days | ⇧⌘W / ⇧⌘D | Ctrl+Shift+W / D |
 | Show / hide the name column | ⇧⌘B | Ctrl+Shift+B |
+| Duplicate task | ⌘D | Ctrl+D |
+| Sort tasks by start date | ⇧⌘O | Ctrl+Shift+O |
 | Delete selection | ⌫ | Delete |
 
 ## Project layout
@@ -64,7 +70,8 @@ The built app is in `src-tauri/target/release/bundle/`. Builds are **not code-si
 - Windows build is untested, and the translucent window effect is macOS only.
 - Not notarized: other Macs will warn until you build it yourself or allow it.
 - Month names are English.
-- Tasks keep the order they were created in (no automatic sorting or drag-to-reorder yet).
+- Tasks keep the order you give them; sorting by start date is a menu command, not automatic.
+- Dependency arrows are drawn for visibility only: moving a task does not move the tasks that start after it.
 - With the name column hidden, the project title is not drawn, so it is missing from exports made in that mode.
 
 ## Licence

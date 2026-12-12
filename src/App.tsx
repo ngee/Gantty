@@ -1,26 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Board, { type Kind, type Mode, type Selection } from "./Board";
 import { EditDialog, ProjectDialog, ConfirmDialog, NewProjectDialog, type Patch } from "./Dialogs";
-import { layout, leftOf, type View } from "./layout";
-import { Project, Card, Milestone, Lane, PALETTE, addDays, fromDay, parseProject, sampleProject, toDay, todayIso, uid } from "./model";
+import { layout, leftOf, HEAD_ROW, ROW_H, type View } from "./layout";
+import { Project, Card, Milestone, Lane, PALETTE, addDays, fromDay, parseProject, sampleProject, moveCard, moveLane, sortCards, duplicateCard, toDay, todayIso, uid } from "./model";
 import { api } from "./api";
 import { exportPdf, exportPng } from "./exporter";
 
-type Preview = { kind: Kind; id: string; start?: string; end?: string; date?: string; laneId?: string };
+type Preview = { kind: Kind; id: string; start?: string; end?: string; date?: string; laneId?: string; index?: number; progress?: number; laneTo?: number };
 type Hist = { past: Project[]; present: Project; future: Project[] };
 
 function applyPreview(p: Project, pv: Preview | null): Project {
   if (!pv) return p;
   if (pv.kind === "milestone") return { ...p, milestones: p.milestones.map((m) => (m.id === pv.id ? { ...m, date: pv.date! } : m)) };
-  if (pv.kind === "card") {
-    let moved: Card | null = null;
-    const lanes = p.lanes.map((l) => ({ ...l, cards: l.cards.filter((c) => { if (c.id === pv.id) { moved = { ...c, start: pv.start!, end: pv.end! }; return false; } return true; }) }));
-    if (!moved) return p;
-    const target = lanes.findIndex((l) => l.id === (pv.laneId ?? p.lanes.find((l0) => l0.cards.some((c) => c.id === pv.id))!.id));
-    lanes[target < 0 ? 0 : target].cards.push(moved);
-    return { ...p, lanes };
+  if (pv.kind === "lane") return pv.laneTo === undefined ? p : moveLane(p, pv.id, pv.laneTo);
+  // card: new dates and/or progress first, then (optionally) a new place in the list
+  let q: Project = { ...p, lanes: p.lanes.map((l) => ({ ...l, cards: l.cards.map((c) => {
+    if (c.id !== pv.id) return c;
+    const n: Card = { ...c, start: pv.start ?? c.start, end: pv.end ?? c.end };
+    if (pv.progress !== undefined) { if (pv.progress > 0) n.progress = pv.progress; else delete n.progress; }
+    return n;
+  }) })) };
+  if (pv.laneId !== undefined) {
+    const cur = p.lanes.find((l) => l.cards.some((c) => c.id === pv.id));
+    const target = p.lanes.find((l) => l.id === pv.laneId);
+    if (cur && target) q = moveCard(q, pv.id, target.id, pv.index ?? (cur.id === target.id ? p.lanes.find((l) => l.id === cur.id)!.cards.length : target.cards.length));
   }
-  return p;
+  return q;
 }
 
 
@@ -46,6 +51,7 @@ export default function App() {
   });
   const setView = (v: Partial<View>) => setViewState((o) => { const n = { ...o, ...v }; localStorage.setItem("gantty.view", JSON.stringify(n)); return n; });
   const [selected, setSelected] = useState<Selection>(null);
+  const selRef = useRef<Selection>(null); selRef.current = selected;
   const [editing, setEditing] = useState<{ kind: Kind; id: string } | null>(null);
   const [showProject, setShowProject] = useState(false);
   const [showNew, setShowNew] = useState(false);
@@ -159,7 +165,7 @@ export default function App() {
   };
   const patchProject = (fn: (q: Project) => Project) => commit(fn(pRef.current));
   const saveItem = (kind: Kind, id: string, v: Patch) => patchProject((q) => {
-    if (kind === "card") return { ...q, lanes: q.lanes.map((l) => ({ ...l, cards: l.cards.map((c) => c.id === id ? { id, title: v.title ?? "", start: v.start!, end: v.end!, ...(v.icon ? { icon: v.icon } : {}), ...(v.color ? { color: v.color } : {}), ...(Math.round(Number(v.progress)) > 0 ? { progress: Math.min(100, Math.round(Number(v.progress))) } : {}) } : c) })) };
+    if (kind === "card") return { ...q, lanes: q.lanes.map((l) => ({ ...l, cards: l.cards.map((c) => c.id === id ? { id, title: v.title ?? "", start: v.start!, end: v.end!, ...(v.icon ? { icon: v.icon } : {}), ...(v.color ? { color: v.color } : {}), ...(v.after ? { after: v.after } : {}), ...(Math.round(Number(v.progress)) > 0 ? { progress: Math.min(100, Math.round(Number(v.progress))) } : {}) } : c) })) };
     if (kind === "milestone") return { ...q, milestones: q.milestones.map((m) => (m.id === id ? { ...m, label: v.label ?? "", date: v.date!, icon: v.icon ?? "🚀" } : m)) };
     return { ...q, lanes: q.lanes.map((l) => (l.id === id ? { ...l, name: v.name || "Lane", icon: v.icon ?? "", color: v.color ?? l.color } : l)) };
   });
@@ -201,23 +207,38 @@ export default function App() {
   const onDown = (kind: Kind, id: string, mode: Mode, e: React.PointerEvent) => {
     if (e.button !== 0) return;
     setSelected({ kind, id });
-    if (kind === "lane") return;
     const base = pRef.current, ppdNow = LRef.current.ppd;
+    const bl = layout(base, ppdNow, view);                      // stable layout of the project before the drag
+    const svgTop = () => (svgRef.current ? svgRef.current.getBoundingClientRect().top : 0);
     const card = kind === "card" ? base.lanes.flatMap((l) => l.cards).find((c) => c.id === id) : undefined;
     const ms = kind === "milestone" ? base.milestones.find((m) => m.id === id) : undefined;
-    const it = card; if (!it && !ms) return;
-    const startX = e.clientX; let last: Preview | null = null;
+    if (kind === "card" && !card) return;
+    if (kind === "milestone" && !ms) return;
+    const startX = e.clientX, startY = e.clientY; let last: Preview | null = null;
     const move = (ev: PointerEvent) => {
-      const dd = Math.round((ev.clientX - startX) / ppdNow);
-      if (ms) { last = { kind, id, date: addDays(ms.date, dd) }; }
-      else {
-        let s = toDay(it!.start), en = toDay(it!.end);
-        if (mode === "move") { s += dd; en += dd; } else if (mode === "start") s = Math.min(s + dd, en); else en = Math.max(en + dd, s);
-        last = { kind, id, start: fromDay(s), end: fromDay(en) };
-        if (kind === "card" && mode === "move" && svgRef.current) {
-          const y = ev.clientY - svgRef.current.getBoundingClientRect().top;
-          const idx = LRef.current.lanes.findIndex((b) => y >= b.top && y < b.top + b.height);
-          if (idx >= 0) last.laneId = base.lanes[idx].id;
+      const y = ev.clientY - svgTop();
+      if (kind === "lane") {                                     // drag a section up or down
+        if (Math.abs(ev.clientY - startY) < 4 && !last) return;
+        const k = bl.lanes.filter((b) => b.top + b.height / 2 < y).length;
+        last = { kind, id, laneTo: k };
+      } else if (ms) {
+        last = { kind, id, date: addDays(ms.date, Math.round((ev.clientX - startX) / ppdNow)) };
+      } else if (card && mode === "progress") {                  // drag the progress handle
+        const left = (svgRef.current?.getBoundingClientRect().left ?? 0) + bl.x(toDay(card.start)) + 1;
+        const width = Math.max((toDay(card.end) - toDay(card.start) + 1) * ppdNow - 2, 8);
+        last = { kind, id, start: card.start, end: card.end, progress: Math.max(0, Math.min(100, Math.round(((ev.clientX - left) / width) * 20) * 5)) };
+      } else if (card) {
+        const dd = mode === "reorder" ? 0 : Math.round((ev.clientX - startX) / ppdNow);
+        let s0 = toDay(card.start), en = toDay(card.end);
+        if (mode === "move" || mode === "reorder") { s0 += dd; en += dd; } else if (mode === "start") s0 = Math.min(s0 + dd, en); else en = Math.max(en + dd, s0);
+        last = { kind, id, start: fromDay(s0), end: fromDay(en) };
+        if (mode === "move" || mode === "reorder") {             // vertical position decides section and row
+          const idx = bl.lanes.findIndex((b) => y >= b.top && y < b.top + b.height);
+          if (idx >= 0) {
+            const box = bl.lanes[idx], lane = base.lanes[idx];
+            last.laneId = lane.id;
+            last.index = box.collapsed ? lane.cards.length : Math.max(0, Math.min(lane.cards.length, Math.floor((y - box.top - HEAD_ROW) / ROW_H + 0.5)));
+          }
         }
       }
       setPreview(last);
@@ -230,6 +251,15 @@ export default function App() {
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
 
+  const sortAll = () => patchProject((q) => sortCards(q));
+  const sortLane = (laneId: string) => patchProject((q) => sortCards(q, laneId));
+  const duplicate = () => {
+    const sel0 = selRef.current; if (!sel0 || sel0.kind !== "card") { note("Select a task first."); return; }
+    const r = duplicateCard(pRef.current, sel0.id);
+    if (!r.id) return;
+    commit(r.project); setSelected({ kind: "card", id: r.id });
+  };
+
   // ----- native menu (File / Edit / Board) -----
   const menuActions = useRef<Record<string, () => void>>({});
   menuActions.current = {
@@ -238,7 +268,7 @@ export default function App() {
     undo: () => { const a = document.activeElement as HTMLElement | null; if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) document.execCommand("undo"); else undo(); },
     redo: () => { const a = document.activeElement as HTMLElement | null; if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) document.execCommand("redo"); else redo(); },
     lane: addLane, project: () => setShowProject(true),
-    names: () => setView({ names: !view.names }),
+    names: () => setView({ names: !view.names }), sort: sortAll, duplicate,
     weeks: () => setView({ weeks: !view.weeks }), days: () => setView({ days: !view.days }),
   };
   useEffect(() => {
@@ -258,6 +288,7 @@ export default function App() {
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
       if (isTauri) { /* shortcuts come from the native menu */ }
       else if (mod && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+      else if (mod && e.key.toLowerCase() === "d") { e.preventDefault(); duplicate(); }
       else if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); save(e.shiftKey); }
       else if (mod && e.key.toLowerCase() === "o") { e.preventDefault(); doOpen(); }
       else if (mod && e.key.toLowerCase() === "n") { e.preventDefault(); doNew(); }
@@ -306,6 +337,7 @@ export default function App() {
       {status && <div className="toast">{status}</div>}
 
       {editing && <EditDialog key={editing.id} project={p} kind={editing.kind} id={editing.id} onClose={() => setEditing(null)}
+        onSortLane={() => { sortLane(editing.id); setEditing(null); }} onDuplicate={() => { setSelected({ kind: "card", id: editing.id }); const r = duplicateCard(pRef.current, editing.id); if (r.id) { commit(r.project); setSelected({ kind: "card", id: r.id }); } setEditing(null); }}
         onSave={(v) => { saveItem(editing.kind, editing.id, v); setEditing(null); }}
         onDelete={() => editing.kind === "lane" && (p.lanes.find((l) => l.id === editing.id)?.cards.length ?? 0) > 0
           ? setConfirm({ title: "Delete lane", text: "Delete this lane and all its cards?", actions: [{ label: "Delete", kind: "danger", run: () => { setConfirm(null); deleteItem("lane", editing.id); } }] })

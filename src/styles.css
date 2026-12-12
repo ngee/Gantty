@@ -49,6 +49,7 @@ button.danger { color: var(--err); }
 .dialog p { margin: 0; }
 .dialog label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .dialog label.check { display: flex; align-items: center; gap: 8px; color: var(--fg); }
+.dialog select { font: inherit; padding: 7px 10px; color: var(--fg); background: var(--glass2); border: 1px solid var(--line); border-radius: 12px; width: 100%; }
 .dialog input[type=text], .dialog input:not([type]), .dialog input[type=date], .dialog input[type=month], .dialog input[type=number] {
   font: inherit; padding: 7px 10px; color: var(--fg); background: var(--glass2); border: 1px solid var(--line); border-radius: 12px; }
 .dialog input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -115,3 +116,6 @@ button.tb.solid:hover:not(:disabled) { color: #fff; filter: brightness(1.08); ba
 @media (max-width: 1360px) { .file { font-size: 0; gap: 0; padding: 5px; } }
 
 button.tb.on { background: rgba(20,109,209,.14); color: var(--accent); }
+
+@keyframes rowin { from { opacity: 0; } to { opacity: 1; } }
+.rowin { animation: rowin .24s ease; }

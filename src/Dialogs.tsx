@@ -54,6 +54,7 @@ export type Patch = Record<string, string | undefined>;
 
 export function EditDialog(p: {
   project: Project; kind: Kind; id: string; onSave: (patch: Patch) => void; onDelete: () => void; onMoveLane: (d: -1 | 1) => void; onClose: () => void;
+  onSortLane?: () => void; onDuplicate?: () => void;
 }) {
   const { project, kind, id } = p;
   const lane = kind === "lane" ? project.lanes.find((l) => l.id === id) : undefined;
@@ -76,6 +77,12 @@ export function EditDialog(p: {
         {field("Title", "title", "text", 120)}
         <div className="two">{field("Start", "start", "date")}{field("End", "end", "date")}</div>
         <div className="two">{field("Icon (optional emoji)", "icon", "text", 4)}<label>Progress (%)<input type="number" min={0} max={100} step={5} value={v.progress ?? ""} placeholder="0" onChange={(e) => set("progress", e.target.value)} /></label></div>
+        <label>Starts after (draws an arrow)
+          <select value={v.after ?? ""} onChange={(e) => set("after", e.target.value || undefined)}>
+            <option value="">No link</option>
+            {project.lanes.flatMap((l) => l.cards.filter((c) => c.id !== id).map((c) => <option key={c.id} value={c.id}>{`${l.name}: ${c.title}`}</option>))}
+          </select>
+        </label>
         <div className="lbl">Colour</div><Swatches value={v.color} allowNone onChange={(c) => set("color", c)} />
       </>)}
       {kind === "milestone" && (<>
@@ -88,12 +95,13 @@ export function EditDialog(p: {
         {field("Name", "name", "text", 40)}
         {field("Icon (emoji)", "icon", "text", 4)}
         <div className="lbl">Colour</div><Swatches value={v.color} onChange={(c) => set("color", c ?? PALETTE[0])} />
-        <div className="row"><button onClick={() => p.onMoveLane(-1)}>Move up</button><button onClick={() => p.onMoveLane(1)}>Move down</button></div>
+        <div className="row"><button onClick={() => p.onMoveLane(-1)}>Move up</button><button onClick={() => p.onMoveLane(1)}>Move down</button>{p.onSortLane && <button onClick={p.onSortLane}>Sort tasks by date</button>}</div>
         {lane && lane.cards.length > 0 && <p className="muted">Deleting this lane also deletes its {lane.cards.length} card(s).</p>}
       </>)}
       {(bad || bad2) && <p className="err">Please enter valid dates (the end can't be before the start).</p>}
       <div className="row end">
         <button className="danger" onClick={p.onDelete}>Delete</button>
+        {kind === "card" && p.onDuplicate && <button onClick={p.onDuplicate}>Duplicate</button>}
         <span className="grow" />
         <button onClick={p.onClose}>Cancel</button>
         <button className="primary" disabled={bad || bad2} onClick={() => p.onSave(v)}>Save</button>
