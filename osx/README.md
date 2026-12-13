@@ -7,5 +7,6 @@ Everything that belongs only to the Mac version lives here. The app code is shar
 
 ```
 sh osx/build.sh                              # build the app
+sh osx/make-dmg.sh                           # build the installer (DMG) with a README inside; eject any disk named Gantty first
 npm run dev:mac                              # run in development
 ```

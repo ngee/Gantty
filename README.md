@@ -4,6 +4,14 @@ A small, fully **offline** desktop app for building **Gantt-style roadmaps**: la
 
 <p align="center"><img src="icon-src/icon.svg" width="96" alt="Gantty icon"></p>
 
+## The idea
+
+I could not find a quick, simple Gantt application that also looked decent and not like something from 1980. The ones that are simple look dated; the ones that look good are heavy, online, or built for something much bigger. So Gantty is a small app that does one thing well: you build a roadmap in a couple of minutes, it looks good, and it works fully offline.
+
+**What it is for:** a fast overview inside presentations. You draw the plan, copy it into a PowerPoint slide (one slide, or split over several) or export it as PNG or PDF, and the audience understands the timeline at a glance.
+
+**What it is not:** a day-to-day project management tool. There are no teams, resources, time tracking, baselines or critical-path calculations, and no sync. If you need to run a project day by day, use a proper project management tool and use Gantty to show the plan.
+
 ## Features
 
 - **Sections with tasks**: a classic task list. Each section (lane) has a header with a task count and a summary bar, and one row per task with the task name in white inside its bar. Collapse a section with its arrow; add tasks with the `+` button, the *+ Add task* row, or a double-click on a row.
