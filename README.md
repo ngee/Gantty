@@ -38,6 +38,11 @@ Gantty has no server, no account, no analytics and **no network access at all**:
 
 One thing to know: while you work, an **unsaved draft** is kept as plain text in the app's config folder, so it can be restored after a restart. It is removed when you save or start a new project.
 
+## Requirements
+
+- macOS 11 or newer. Older versions of macOS are not supported.
+- The ready-made Mac download needs an Apple chip (M1 or newer).
+
 ## Build from source
 
 Requirements: Node.js 22+, Rust (via rustup), and on macOS the Xcode command line tools.
