@@ -23,7 +23,7 @@ FIRST START
   You only have to do this once.
 
 REQUIREMENTS
-  A Mac with an Apple chip (M1 or newer), macOS 11 or newer.
+  A Mac with an Apple chip (M1 or newer), macOS 15 or newer.
 
 WHAT IT DOES
   - Sections with tasks, milestones, progress, and arrows between tasks.
